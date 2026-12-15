@@ -1,0 +1,77 @@
+<?php
+
+namespace Tests\Feature\System;
+
+use App\Enums\BookingStatus;
+use App\Models\Booking;
+use App\Models\PaymentMethod;
+use App\Models\Review;
+use App\Models\Room;
+use App\Models\User;
+use Database\Seeders\DemoDataSeeder;
+use Database\Seeders\RoomSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Storage;
+use Tests\TestCase;
+
+class DemoDataSeederTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private function prepare(): User
+    {
+        Mail::fake();
+        Storage::fake('local');
+        $this->seed(RoomSeeder::class);
+        User::factory()->create(['role' => 'receptionist', 'email' => 'letan@hotel.test']);
+
+        return User::factory()->create(['role' => 'guest', 'email' => 'khach@hotel.test']);
+    }
+
+    public function test_it_creates_bookings_ready_for_every_demo_step(): void
+    {
+        $guest = $this->prepare();
+        $this->seed(DemoDataSeeder::class);
+
+        foreach ([BookingStatus::Pending, BookingStatus::AwaitingDeposit, BookingStatus::Confirmed, BookingStatus::CheckedIn, BookingStatus::Completed, BookingStatus::Cancelled] as $status) {
+            $this->assertTrue(Booking::where('status', $status->value)->exists(), $status->value);
+        }
+
+        $confirmed = Booking::where('status', 'confirmed')->get();
+        $this->assertTrue($confirmed->contains(fn (Booking $booking) => $booking->checkInProblems() === []));
+        $this->assertTrue($confirmed->contains(fn (Booking $booking) => $booking->assigned_at === null));
+        $this->assertTrue(Booking::where('status', 'checked_in')->get()->contains(fn (Booking $booking) => $booking->remainingToPay() <= 0));
+
+        $this->assertTrue(Booking::where('status', 'pending')->get()->every(fn (Booking $booking) => $booking->confirmationProblems() === []));
+        $this->assertTrue(Booking::where('status', 'completed')->get()->every(fn (Booking $booking) => $booking->remainingToPay() <= 0));
+
+        $this->assertTrue($guest->bookings()->exists());
+        $this->assertTrue(PaymentMethod::where('is_active', true)->exists());
+        $this->assertTrue(Review::exists());
+        Mail::assertNothingOutgoing();
+    }
+
+    public function test_running_again_refreshes_only_demo_bookings(): void
+    {
+        $guest = $this->prepare();
+        $room = Room::where('room_code', 'VIP302')->firstOrFail();
+        $real = Booking::create([
+            'booking_code' => 'BK-THAT0001', 'user_id' => $guest->id, 'room_id' => $room->id,
+            'check_in_date' => today()->addDays(9)->toDateString(), 'check_out_date' => today()->addDays(12)->toDateString(),
+            'guest_count' => 2, 'contact_name' => 'Khách thật', 'contact_phone' => '0900000099',
+            'room_price' => 1800000, 'total_price' => 5400000, 'deposit_amount' => 1620000,
+            'status' => 'confirmed', 'booked_at' => now(),
+        ]);
+
+        $this->seed(DemoDataSeeder::class);
+        $before = [Booking::count(), PaymentMethod::count(), User::count(), Room::where('status', 'occupied')->count()];
+
+        $this->seed(DemoDataSeeder::class);
+
+        $this->assertSame($before, [Booking::count(), PaymentMethod::count(), User::count(), Room::where('status', 'occupied')->count()]);
+        $this->assertSame('confirmed', $real->fresh()->status);
+
+        $this->assertSame(1, $room->bookings()->overlapping($real->check_in_date->toDateString(), $real->check_out_date->toDateString())->count());
+    }
+}
