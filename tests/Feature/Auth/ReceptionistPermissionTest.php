@@ -1,0 +1,324 @@
+<?php
+
+namespace Tests\Feature\Auth;
+
+use App\Models\Booking;
+use App\Models\BookingCancellation;
+use App\Models\ContactMessage;
+use App\Models\Payment;
+use App\Models\PaymentMethod;
+use App\Models\Review;
+use App\Models\Room;
+use App\Models\RoomImage;
+use App\Models\User;
+use App\Notifications\SystemNotification;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Notification;
+use Tests\TestCase;
+
+class ReceptionistPermissionTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private User $host;
+
+    private User $receptionist;
+
+    private User $guest;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->host = User::factory()->create(['role' => 'host']);
+        $this->receptionist = User::factory()->create(['role' => 'receptionist']);
+        $this->guest = User::factory()->create(['role' => 'guest']);
+    }
+
+    private function hostOnlyPages(): array
+    {
+        $room = Room::factory()->create();
+
+        return [
+            route('host.dashboard'),
+            route('host.register-host.create'),
+            route('host.rooms.create'),
+            route('host.rooms.edit', $room),
+            route('host.payment-methods.index'),
+            route('host.payment-methods.create'),
+            route('host.users.index'),
+            route('host.users.show', $this->guest),
+            route('host.reviews.index'),
+            route('host.hotel-settings.index'),
+            route('host.hotel-settings.edit'),
+            route('host.about-sections.index'),
+            route('host.services.index'),
+        ];
+    }
+
+    private function receptionistPages(): array
+    {
+        $booking = Booking::factory()->create(['user_id' => $this->guest->id]);
+        $payment = $this->createDepositPayment($booking, 'pending');
+        $message = ContactMessage::create(['name' => 'Khách', 'email' => 'khach@example.com', 'message' => 'Xin chào', 'status' => 'unread']);
+
+        return [
+            route('host.bookings.index'),
+            route('host.bookings.show', $booking),
+            route('host.payments.index'),
+            route('host.payments.show', $payment),
+            route('host.rooms.index'),
+            route('host.contact-messages.index'),
+            route('host.contact-messages.show', $message),
+            route('profile.edit'),
+            route('notifications.index'),
+        ];
+    }
+
+    private function createDepositPayment(Booking $booking, string $status): Payment
+    {
+        return Payment::create([
+            'booking_id' => $booking->id,
+            'type' => 'deposit',
+            'transaction_code' => 'DEP-'.$booking->id,
+            'deposit_amount' => 300000,
+            'payment_method' => 'banking',
+            'status' => $status,
+            'deposit_deadline' => now()->addDay(),
+        ]);
+    }
+
+    public function test_receptionist_gets_403_on_host_only_pages(): void
+    {
+        foreach ($this->hostOnlyPages() as $url) {
+            $this->actingAs($this->receptionist)->get($url)->assertForbidden();
+        }
+    }
+
+    public function test_receptionist_cannot_perform_host_only_actions(): void
+    {
+        $room = Room::factory()->create();
+        $image = RoomImage::create(['room_id' => $room->id, 'image_path' => 'rooms/a.jpg', 'is_main' => true]);
+        $booking = Booking::factory()->create(['user_id' => $this->guest->id, 'status' => 'checked_out']);
+        $review = Review::create(['booking_id' => $booking->id, 'user_id' => $this->guest->id, 'room_id' => $booking->room_id, 'rating' => 5]);
+        $cancellation = BookingCancellation::create([
+            'booking_id' => $booking->id,
+            'cancelled_by_user_id' => $this->host->id,
+            'cancelled_by_type' => 'host',
+            'reason' => 'Thử',
+            'refund_completed' => false,
+            'cancelled_at' => now(),
+        ]);
+        $paymentMethod = PaymentMethod::create(['name' => 'VCB', 'type' => 'bank_transfer', 'is_active' => true]);
+        $message = ContactMessage::create(['name' => 'Khách', 'email' => 'khach@example.com', 'message' => 'Xin chào', 'status' => 'unread']);
+
+        $actions = [
+            ['post', route('host.rooms.store'), ['room_code' => 'P1', 'room_name' => 'A', 'price' => 1, 'capacity' => 1, 'status' => 'available']],
+            ['put', route('host.rooms.update', $room), ['room_name' => 'Đổi tên']],
+            ['delete', route('host.rooms.destroy', $room), []],
+            ['post', route('host.rooms.images.store', $room), []],
+            ['post', route('host.rooms.images.main', $image), []],
+            ['delete', route('host.rooms.images.destroy', $image), []],
+            ['post', route('host.refunds.approve', $booking), []],
+            ['post', route('host.reviews.toggle', $review), []],
+            ['delete', route('host.users.destroy', $this->guest), []],
+            ['post', route('host.register-host.store'), ['full_name' => 'X', 'email' => 'x@example.com', 'password' => 'abc12345', 'password_confirmation' => 'abc12345']],
+            ['delete', route('host.payment-methods.destroy', $paymentMethod), []],
+            ['delete', route('host.contact-messages.destroy', $message), []],
+            ['put', route('host.hotel-settings.update'), ['deposit_percent' => 50]],
+        ];
+
+        foreach ($actions as [$httpVerb, $url, $data]) {
+            $this->actingAs($this->receptionist)->{$httpVerb}($url, $data)->assertForbidden();
+        }
+
+        $this->assertNotNull($room->fresh());
+        $this->assertNotNull($image->fresh());
+        $this->assertFalse($review->fresh()->is_hidden);
+        $this->assertFalse($cancellation->fresh()->refund_completed);
+        $this->assertNotNull($this->guest->fresh());
+        $this->assertNotNull($paymentMethod->fresh());
+        $this->assertNotNull($message->fresh());
+        $this->assertDatabaseMissing('users', ['email' => 'x@example.com']);
+    }
+
+    public function test_receptionist_can_open_own_pages(): void
+    {
+        foreach ($this->receptionistPages() as $url) {
+            $this->actingAs($this->receptionist)->get($url)->assertOk();
+        }
+    }
+
+    public function test_receptionist_can_confirm_booking(): void
+    {
+        $booking = Booking::factory()->create(['user_id' => $this->guest->id, 'status' => 'pending']);
+
+        $this->actingAs($this->receptionist)
+            ->post(route('host.bookings.confirm', $booking))
+            ->assertSessionHas('success');
+
+        $this->assertSame('awaiting_deposit', $booking->fresh()->status);
+    }
+
+    public function test_receptionist_can_confirm_payment(): void
+    {
+        Mail::fake();
+        $booking = Booking::factory()->create(['user_id' => $this->guest->id, 'status' => 'awaiting_deposit']);
+        $payment = $this->createDepositPayment($booking, 'pending');
+
+        $this->actingAs($this->receptionist)
+            ->post(route('host.payments.confirm', $payment), $this->confirmDepositData($payment))
+            ->assertSessionHas('success');
+
+        $this->assertSame('paid', $payment->fresh()->status);
+        $this->assertSame('confirmed', $booking->fresh()->status);
+    }
+
+    public function test_receptionist_can_cancel_booking(): void
+    {
+        $booking = Booking::factory()->create(['user_id' => $this->guest->id, 'status' => 'pending']);
+
+        $this->actingAs($this->receptionist)
+            ->post(route('host.bookings.cancel', $booking), ['reason' => 'Khách gọi điện báo huỷ'])
+            ->assertSessionHas('success');
+
+        $this->assertSame('cancelled', $booking->fresh()->status);
+        $this->assertSame('host', $booking->cancellation->cancelled_by_type);
+        $this->assertSame($this->receptionist->id, $booking->cancellation->cancelled_by_user_id);
+    }
+
+    public function test_receptionist_can_reopen_cleaned_room(): void
+    {
+        $room = Room::factory()->create(['status' => 'cleaning']);
+
+        $this->actingAs($this->receptionist)
+            ->post(route('host.rooms.available', $room))
+            ->assertRedirect(route('host.rooms.index'));
+
+        $this->assertSame('available', $room->fresh()->status);
+    }
+
+    public function test_receptionist_can_reply_contact_message(): void
+    {
+        Mail::fake();
+        $message = ContactMessage::create(['name' => 'Khách', 'email' => 'khach@example.com', 'message' => 'Xin chào', 'status' => 'unread']);
+
+        $this->actingAs($this->receptionist)
+            ->post(route('host.contact-messages.send-reply', $message), ['reply_message' => 'Cảm ơn bạn đã liên hệ'])
+            ->assertSessionHasNoErrors();
+
+        $this->assertSame('replied', $message->fresh()->status);
+    }
+
+    public function test_host_can_open_both_host_only_and_receptionist_pages(): void
+    {
+        foreach ([...$this->hostOnlyPages(), ...$this->receptionistPages()] as $url) {
+            $this->actingAs($this->host)->get($url)->assertOk();
+        }
+    }
+
+    public function test_guest_is_blocked_from_staff_area(): void
+    {
+        foreach ([route('host.bookings.index'), route('host.rooms.index'), route('host.dashboard')] as $url) {
+            $this->actingAs($this->guest)->get($url)->assertForbidden();
+        }
+    }
+
+    public function test_host_entry_redirects_by_role(): void
+    {
+        $this->actingAs($this->host)->get('/host')->assertRedirect(route('host.dashboard'));
+        $this->actingAs($this->receptionist)->get('/host')->assertRedirect(route('host.bookings.index'));
+    }
+
+    public function test_sidebar_hides_host_only_links_from_receptionist(): void
+    {
+        $hostOnlyLinks = [
+            route('host.dashboard'),
+            route('host.users.index'),
+            route('host.payment-methods.index'),
+            route('host.reviews.index'),
+            route('host.hotel-settings.index'),
+            route('host.register-host.create'),
+        ];
+
+        $receptionistView = $this->actingAs($this->receptionist)->get(route('host.bookings.index'))->assertOk();
+        $hostView = $this->actingAs($this->host)->get(route('host.bookings.index'))->assertOk();
+
+        foreach ($hostOnlyLinks as $link) {
+            $receptionistView->assertDontSee('href="'.$link.'"', false);
+            $hostView->assertSee('href="'.$link.'"', false);
+        }
+
+        $receptionistView->assertSee('href="'.route('host.payments.bookings').'"', false);
+    }
+
+    public function test_room_list_hides_edit_and_delete_from_receptionist(): void
+    {
+        $room = Room::factory()->create(['status' => 'cleaning']);
+
+        $this->actingAs($this->receptionist)->get(route('host.rooms.index'))
+            ->assertOk()
+            ->assertSee(route('host.rooms.available', $room), false)
+            ->assertDontSee(route('host.rooms.edit', $room), false)
+            ->assertDontSee(route('host.rooms.create'), false);
+    }
+
+    public function test_host_can_create_receptionist_account(): void
+    {
+        Notification::fake();
+
+        $this->actingAs($this->host)
+            ->post(route('host.register-host.store'), [
+                'full_name' => 'Lễ Tân Mới',
+                'email' => 'letan-moi@example.com',
+                'role' => 'receptionist',
+            ])
+            ->assertRedirect(route('host.users.index'));
+
+        $this->assertSame('receptionist', User::where('email', 'letan-moi@example.com')->value('role'));
+        $this->assertAuthenticatedAs($this->host);
+    }
+
+    public function test_staff_account_role_cannot_be_guest(): void
+    {
+        $this->actingAs($this->host)
+            ->post(route('host.register-host.store'), [
+                'full_name' => 'Sai Vai Trò',
+                'email' => 'sai@example.com',
+                'role' => 'guest',
+            ])
+            ->assertSessionHasErrors('role');
+
+        $this->assertDatabaseMissing('users', ['email' => 'sai@example.com']);
+    }
+
+    public function test_user_list_can_filter_receptionists(): void
+    {
+        $this->actingAs($this->host)
+            ->get(route('host.users.index', ['role' => 'receptionist']))
+            ->assertOk()
+            ->assertSee($this->receptionist->email)
+            ->assertDontSee($this->guest->email);
+    }
+
+    public function test_new_booking_notifies_host_and_receptionist(): void
+    {
+        Notification::fake();
+        $room = Room::factory()->create(['capacity' => 2]);
+
+        $this->actingAs($this->guest)->post(route('guest.bookings.store', $room), [
+            'check_in_date' => now()->addDays(5)->toDateString(),
+            'check_out_date' => now()->addDays(7)->toDateString(),
+            'guest_count' => 1,
+            'contact_name' => 'Khách',
+            'contact_phone' => '0900000000',
+            'contact_email' => null,
+            'action' => 'confirm',
+        ])->assertRedirect();
+        $this->assertSame(1, Booking::count());
+
+        Notification::assertSentTo([$this->host, $this->receptionist], SystemNotification::class);
+        Notification::assertNotSentTo($this->guest, SystemNotification::class);
+    }
+}
