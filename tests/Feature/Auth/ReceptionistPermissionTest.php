@@ -9,7 +9,7 @@ use App\Models\Payment;
 use App\Models\PaymentMethod;
 use App\Models\Review;
 use App\Models\Room;
-use App\Models\RoomImage;
+use App\Models\RoomTypeImage;
 use App\Models\User;
 use App\Notifications\SystemNotification;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -99,7 +99,7 @@ class ReceptionistPermissionTest extends TestCase
     public function test_receptionist_cannot_perform_host_only_actions(): void
     {
         $room = Room::factory()->create();
-        $image = RoomImage::create(['room_id' => $room->id, 'image_path' => 'rooms/a.jpg', 'is_main' => true]);
+        $image = RoomTypeImage::create(['room_type_id' => $room->room_type_id, 'image_path' => 'room-types/a.jpg', 'is_main' => true]);
         $booking = Booking::factory()->create(['user_id' => $this->guest->id, 'status' => 'checked_out']);
         $review = Review::create(['booking_id' => $booking->id, 'user_id' => $this->guest->id, 'room_id' => $booking->room_id, 'rating' => 5]);
         $cancellation = BookingCancellation::create([
@@ -114,12 +114,15 @@ class ReceptionistPermissionTest extends TestCase
         $message = ContactMessage::create(['name' => 'Khách', 'email' => 'khach@example.com', 'message' => 'Xin chào', 'status' => 'unread']);
 
         $actions = [
-            ['post', route('host.rooms.store'), ['room_code' => 'P1', 'room_name' => 'A', 'price' => 1, 'capacity' => 1, 'status' => 'available']],
-            ['put', route('host.rooms.update', $room), ['room_name' => 'Đổi tên']],
+            ['post', route('host.rooms.store'), ['room_code' => 'P1', 'room_type_id' => $room->room_type_id, 'floor' => 1, 'status' => 'available']],
+            ['put', route('host.rooms.update', $room), ['note' => 'Đổi ghi chú']],
             ['delete', route('host.rooms.destroy', $room), []],
-            ['post', route('host.rooms.images.store', $room), []],
-            ['post', route('host.rooms.images.main', $image), []],
-            ['delete', route('host.rooms.images.destroy', $image), []],
+            ['post', route('host.room-types.store'), ['name' => 'X', 'price' => 1, 'capacity' => 1]],
+            ['put', route('host.room-types.update', $room->room_type_id), ['name' => 'Đổi tên']],
+            ['delete', route('host.room-types.destroy', $room->room_type_id), []],
+            ['post', route('host.room-types.images.store', $room->room_type_id), []],
+            ['post', route('host.room-type-images.main', $image), []],
+            ['delete', route('host.room-type-images.destroy', $image), []],
             ['post', route('host.refunds.approve', $booking), []],
             ['post', route('host.reviews.toggle', $review), []],
             ['delete', route('host.users.destroy', $this->guest), []],

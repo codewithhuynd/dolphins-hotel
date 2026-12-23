@@ -26,7 +26,7 @@ class PaymentProofTest extends TestCase
             'role' => 'guest',
         ]);
 
-        $room = Room::create([
+        $room = Room::factory()->create([
             'room_code' => 'R-001',
             'room_name' => 'Deluxe',
             'description' => 'Test room',
@@ -85,6 +85,37 @@ class PaymentProofTest extends TestCase
         $this->assertSame('pending_cash', $payment->status);
     }
 
+    public function test_bank_transfer_proof_is_saved_with_banking_method(): void
+    {
+        Storage::fake('public');
+        Storage::fake('local');
+
+        $booking = Booking::factory()->create(['status' => 'awaiting_deposit']);
+        $payment = Payment::factory()->create([
+            'booking_id' => $booking->id,
+            'type' => 'deposit',
+            'payment_method' => 'cash',
+            'status' => 'unpaid',
+            'deposit_deadline' => now()->addDay(),
+        ]);
+        // Đúng loại mà Host tạo trên giao diện (PaymentMethod::TYPES).
+        $method = PaymentMethod::create(['name' => 'Vietcombank', 'type' => 'bank_transfer', 'is_active' => true]);
+
+        $this->actingAs($booking->user)
+            ->post(route('guest.payments.upload-proof', $payment), [
+                'payment_method_id' => $method->id,
+                'proof_image' => UploadedFile::fake()->image('proof.jpg'),
+            ])
+            ->assertRedirect(route('guest.bookings.index'))
+            ->assertSessionHas('success');
+
+        $payment->refresh();
+
+        $this->assertSame('banking', $payment->payment_method);
+        $this->assertSame('pending', $payment->status);
+        $this->assertNotNull($payment->proof_image);
+    }
+
     public function test_non_cash_payment_still_requires_proof_image(): void
     {
         Storage::fake('public');
@@ -94,7 +125,7 @@ class PaymentProofTest extends TestCase
             'role' => 'guest',
         ]);
 
-        $room = Room::create([
+        $room = Room::factory()->create([
             'room_code' => 'R-002',
             'room_name' => 'Suite',
             'description' => 'Test room',

@@ -89,8 +89,9 @@ class WalkInBookingUseCaseTest extends TestCase
         $this->actingAs($this->receptionist)->get($this->searchUrl())
             ->assertOk()
             ->assertSee('Phòng Biển')
-            ->assertSee('1,000,000 VND')
-            ->assertSee('Cọc 30%: 300,000 VND')
+            ->assertSee('P101')
+            ->assertSee('Tổng 1.000.000 VND')
+            ->assertSee('Cọc 30%: 300.000 VND')
             ->assertDontSee('Phòng Đã Đặt')
             ->assertDontSee('Phòng Bảo Trì')
             ->assertDontSee('Phòng Đơn Nhỏ')
@@ -102,7 +103,8 @@ class WalkInBookingUseCaseTest extends TestCase
         $this->submit('review')
             ->assertOk()
             ->assertViewIs('host.bookings.walk-in-review')
-            ->assertSee('Phòng Biển (P101)')
+            ->assertSee('Phòng Biển')
+            ->assertSee('P101 · Tầng 1')
             ->assertSee('Trần Thị B')
             ->assertSee('0912345678')
             ->assertSee('500,000 VND x 2 đêm')
@@ -249,7 +251,7 @@ class WalkInBookingUseCaseTest extends TestCase
     public function test_a3_qd03_guest_count_over_room_capacity(): void
     {
         $this->submit('confirm', ['guest_count' => 3])
-            ->assertSessionHasErrors(['guest_count' => 'Phòng Phòng Biển không đáp ứng số lượng khách: sức chứa tối đa 2 khách.']);
+            ->assertSessionHasErrors(['guest_count' => 'Phòng P101 (Phòng Biển) không đáp ứng số lượng khách: sức chứa tối đa 2 khách.']);
 
         $this->assertSame(0, Booking::count());
     }
@@ -263,7 +265,7 @@ class WalkInBookingUseCaseTest extends TestCase
             'status' => 'pending',
         ]);
 
-        $message = 'Phòng đã có khách khác đặt trong khoảng thời gian này. Vui lòng chọn ngày khác hoặc phòng khác.';
+        $message = 'Loại phòng Phòng Biển đã hết phòng trong khoảng thời gian này. Vui lòng chọn ngày khác hoặc loại phòng khác.';
 
         $this->submit('review')->assertSessionHasErrors(['room_id' => $message]);
         $this->submit('confirm')->assertSessionHasErrors(['room_id' => $message]);
@@ -290,7 +292,7 @@ class WalkInBookingUseCaseTest extends TestCase
         $this->room->update(['status' => 'maintenance']);
 
         $this->submit('confirm')
-            ->assertSessionHasErrors(['room_id' => 'Phòng đang bảo trì, tạm thời không nhận đặt phòng. Vui lòng chọn phòng khác.']);
+            ->assertSessionHasErrors(['room_id' => 'Loại phòng Phòng Biển đã hết phòng trong khoảng thời gian này. Vui lòng chọn ngày khác hoặc loại phòng khác.']);
 
         $this->assertSame(0, Booking::count());
     }

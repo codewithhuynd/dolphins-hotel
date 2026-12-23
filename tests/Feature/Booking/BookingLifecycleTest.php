@@ -31,8 +31,9 @@ class BookingLifecycleTest extends TestCase
         $payment->update(['status' => 'paid', 'paid_at' => now()]);
         $booking->update(['status' => 'confirmed']);
 
-        $this->assertNotNull($booking->fresh()->assigned_at);
-        $this->assertSame(1, $booking->roomAssignments()->count());
+        // Khách chỉ đặt loại phòng: lễ tân phải xếp phòng trước khi check-in.
+        $this->assertNull($booking->fresh()->assigned_at);
+        $booking->update(['assigned_at' => now()]);
         $this->actingAs($host)->post(route('host.check-in.store', $booking), $this->checkInData($booking))->assertSessionHas('success');
         $this->assertSame('checked_in', $booking->fresh()->status);
         $this->assertSame('occupied', $booking->room->fresh()->status);

@@ -10,7 +10,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\StoreBookingRequest;
 use App\Models\Booking;
 use App\Models\BookingCancellation;
-use App\Models\Room;
+use App\Models\RoomType;
 use App\Services\BookingCancellationService;
 use App\Services\BookingPlacementService;
 use App\Support\BookingQuote;
@@ -25,6 +25,7 @@ class BookingController extends Controller
         try {
             $bookings = Booking::with([
                 'room',
+                'roomType',
                 'depositPayment',
                 'finalPayment',
                 'cancellation',
@@ -47,6 +48,7 @@ class BookingController extends Controller
         try {
             $booking->load([
                 'room',
+                'roomType',
                 'depositPayment',
                 'finalPayment',
                 'payments',
@@ -73,28 +75,28 @@ class BookingController extends Controller
         ]);
     }
 
-    public function create(Request $request, Room $room)
+    public function create(Request $request, RoomType $roomType)
     {
-        if (! $room->isBookable()) {
+        if (! $roomType->is_active || $roomType->sellableRoomCount() === 0) {
             return redirect()
-                ->route('rooms.show', $room)
-                ->with('error', 'Phòng đang bảo trì, tạm thời không nhận đặt phòng.');
+                ->route('room-types.show', $roomType)
+                ->with('error', 'Loại phòng này tạm ngừng nhận đặt phòng.');
         }
 
         return view('guest.bookings.create', [
-            'room' => $room,
+            'roomType' => $roomType->load(['mainImage', 'images']),
             'checkIn' => $request->query('check_in'),
             'checkOut' => $request->query('check_out'),
             'depositPercent' => (float) getSetting('deposit_percent', 30),
         ]);
     }
 
-    public function store(StoreBookingRequest $request, Room $room, BookingPlacementService $placement)
+    public function store(StoreBookingRequest $request, RoomType $roomType, BookingPlacementService $placement)
     {
         $validated = $request->validated();
         $action = $request->input('action');
         $backToForm = redirect()->route('guest.bookings.create', [
-            'room' => $room,
+            'roomType' => $roomType,
             'check_in' => $validated['check_in_date'],
             'check_out' => $validated['check_out_date'],
         ]);
@@ -103,27 +105,27 @@ class BookingController extends Controller
             return $backToForm->withInput();
         }
 
-        if ($reason = $room->unavailableReason($validated['check_in_date'], $validated['check_out_date'])) {
+        if ($reason = $roomType->unavailableReason($validated['check_in_date'], $validated['check_out_date'], (int) $validated['guest_count'])) {
             return $backToForm->withInput()->withErrors(['room' => $reason]);
         }
 
         if ($action !== 'confirm') {
             return view('guest.bookings.review', [
-                'room' => $room,
+                'roomType' => $roomType,
                 'data' => $validated,
-                'quote' => BookingQuote::make($room, $validated['check_in_date'], $validated['check_out_date']),
+                'quote' => BookingQuote::make($roomType, $validated['check_in_date'], $validated['check_out_date']),
             ]);
         }
 
         try {
-            $booking = $placement->place($room, $validated, [
+            $booking = $placement->placeForType($roomType, $validated, [
                 'user_id' => Auth::id(),
                 'status' => BookingStatus::Pending->value,
             ]);
         } catch (RoomUnavailableException $exception) {
             return $backToForm->withInput()->withErrors(['room' => $exception->getMessage()]);
         } catch (\Throwable $exception) {
-            Log::error('Tạo đặt phòng thất bại.', ['room_id' => $room->id, 'user_id' => Auth::id(), 'exception' => $exception]);
+            Log::error('Tạo đặt phòng thất bại.', ['room_type_id' => $roomType->id, 'user_id' => Auth::id(), 'exception' => $exception]);
 
             return $backToForm->withInput()
                 ->withErrors(['room' => 'Đặt phòng thất bại do lỗi hệ thống. Chưa có đặt phòng nào được tạo, vui lòng thử lại.']);

@@ -78,7 +78,7 @@
                                 </td>
                                 <td style="font-weight:700;">{{ $room->room_code }}</td>
                                 <td>{{ $room->room_name }}</td>
-                                <td>{{ $room->typeLabel() }}</td>
+                                <td>{{ $room->room_name }}</td>
                                 <td>{{ $room->capacity }} khách</td>
                                 <td><span class="badge {{ $statusBadge($room->status) }}">{{ $room->statusLabel() }}</span></td>
                                 <td>

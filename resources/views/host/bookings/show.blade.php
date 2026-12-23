@@ -428,25 +428,32 @@
     </div>
 
     <div class="card">
-        <h2>Phòng</h2>
+        <h2>Loại phòng &amp; phòng được xếp</h2>
         <div class="grid">
             <div class="field">
-                <label>Mã phòng</label>
-                <div class="value">{{ $booking->room?->room_code ?? '—' }}</div>
+                <label>Loại phòng khách đặt</label>
+                <div class="value">{{ $booking->roomTypeLabel() }}</div>
             </div>
             <div class="field">
-                <label>Tên phòng</label>
-                <div class="value">{{ $booking->room?->room_name ?? '—' }}</div>
+                <label>Phòng được xếp</label>
+                <div class="value">
+                    @if($booking->room)
+                        {{ $booking->room->room_code }} · Tầng {{ $booking->room->floor }}
+                        @if($booking->room->note)<div style="font-size:.85rem;color:#5A626E;">{{ $booking->room->note }}</div>@endif
+                    @else
+                        <span style="color:#8A2722;font-weight:700;">Chưa xếp phòng</span>
+                    @endif
+                </div>
             </div>
             <div class="field">
                 <label>Sức chứa</label>
-                <div class="value">{{ $booking->room?->capacity ?? '—' }} khách</div>
+                <div class="value">{{ $booking->roomType?->capacity ?? '—' }} khách</div>
             </div>
             <div class="field">
                 <label>Giá phòng hiện tại <span style="font-weight:400;color:#5A626E;">(phiếu này tính theo giá lúc đặt, xem mục Giá booking)</span></label>
                 <div class="value">
-                    @if($booking->room?->price !== null)
-                        {{ number_format($booking->room->price, 0, ',', '.') }} VND/đêm
+                    @if($booking->roomType?->price !== null)
+                        {{ number_format($booking->roomType->price, 0, ',', '.') }} VND/đêm
                     @else
                         —
                     @endif
@@ -458,12 +465,7 @@
                     {{ $roomStatusLabels[$booking->room?->status] ?? ($booking->room?->status ?? '—') }}
                 </div>
             </div>
-            @if($booking->room?->description)
-                <div class="field" style="grid-column: 1 / -1;">
-                    <label>Mô tả phòng</label>
-                    <div class="value" style="color:#3F4651; font-size:0.9rem;">{{ $booking->room->description }}</div>
-                </div>
-            @endif
+
         </div>
     </div>
 

@@ -72,7 +72,7 @@
         <div><span>Khách hàng:</span> <strong>{{ $booking->customerName() }}</strong></div>
         <div><span>Mã đặt phòng:</span> <strong>{{ $booking->booking_code }}</strong></div>
         <div><span>Điện thoại:</span> {{ $booking->contact_phone }}</div>
-        <div><span>Phòng:</span> {{ $booking->room ? $booking->room->room_code.' - '.$booking->room->room_name : '—' }}</div>
+        <div><span>Phòng:</span> {{ $booking->room ? $booking->room->room_code.' - '.$booking->room->room_name : $booking->roomTypeLabel() }}</div>
         <div><span>Nhận phòng:</span> {{ $booking->check_in_date->format('d/m/Y') }}</div>
         <div>
             <span>Trả phòng:</span> {{ $booking->check_out_date->format('d/m/Y') }}

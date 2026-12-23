@@ -483,7 +483,7 @@
                             font-weight:700;
                             color:#1C3557;
                         ">
-                            <i class="fa-solid fa-bed" aria-hidden="true"></i> {{ $booking->room->room_name ?? 'Không có dữ liệu' }}
+                            <i class="fa-solid fa-bed" aria-hidden="true"></i> {{ $booking->roomTypeLabel() }}{{ $booking->room ? ' · '.$booking->room->room_code : '' }}
                         </td>
 
                         <td style="

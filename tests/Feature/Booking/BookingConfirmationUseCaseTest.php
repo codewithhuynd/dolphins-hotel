@@ -180,9 +180,9 @@ class BookingConfirmationUseCaseTest extends TestCase
 
     public function test_a2_guest_count_over_current_room_capacity_is_rejected(): void
     {
-        $this->room->update(['capacity' => 1]);
+        $this->room->roomType->update(['capacity' => 1]);
 
-        $this->confirm()->assertSessionHasErrors(['confirm' => 'Số khách (2) vượt quá sức chứa hiện tại của phòng (tối đa 1 khách).']);
+        $this->confirm()->assertSessionHasErrors(['confirm' => 'Số khách (2) vượt quá sức chứa của loại phòng Phòng Biển (tối đa 1 khách).']);
         $this->assertSame('pending', $this->booking->fresh()->status);
     }
 
@@ -191,7 +191,7 @@ class BookingConfirmationUseCaseTest extends TestCase
         $this->otherBooking([]);
 
         $this->confirm()->assertSessionHasErrors([
-            'confirm' => 'Phòng đã có phiếu BK-OTHER001 trùng thời gian lưu trú (21/12/2026 - 23/12/2026).',
+            'confirm' => 'Loại phòng Phòng Biển đã hết phòng trong khoảng thời gian lưu trú này.',
         ]);
 
         $this->assertSame('pending', $this->booking->fresh()->status);
@@ -212,7 +212,7 @@ class BookingConfirmationUseCaseTest extends TestCase
     {
         $this->room->update(['status' => 'maintenance']);
 
-        $this->confirm()->assertSessionHasErrors(['confirm' => 'Phòng đang bảo trì, không thể nhận khách.']);
+        $this->confirm()->assertSessionHasErrors(['confirm' => 'Loại phòng Phòng Biển đã hết phòng trong khoảng thời gian lưu trú này.']);
         $this->assertSame('pending', $this->booking->fresh()->status);
     }
 
@@ -222,7 +222,7 @@ class BookingConfirmationUseCaseTest extends TestCase
 
         $this->actingAs($this->receptionist)->get(route('host.bookings.show', $this->booking))
             ->assertSee('Phiếu chưa thể xác nhận:')
-            ->assertSee('Phòng đang bảo trì, không thể nhận khách.')
+            ->assertSee('Loại phòng Phòng Biển đã hết phòng trong khoảng thời gian lưu trú này.')
             ->assertSee('title="Phiếu chưa đạt điều kiện xác nhận"', false)
             ->assertSee('Từ chối yêu cầu');
     }

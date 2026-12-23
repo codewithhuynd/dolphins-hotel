@@ -37,6 +37,7 @@ class ReviewSeeder extends Seeder
                     'booking_id' => $booking->id,
                     'user_id' => $booking->user_id,
                     'room_id' => $booking->room_id,
+                    'room_type_id' => $booking->room_type_id,
                     'rating' => $rating,
                     'comment' => $options[array_rand($options)],
                     'created_at' => $booking->check_out_date?->copy()->addDay() ?? now(),

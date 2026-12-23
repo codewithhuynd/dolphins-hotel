@@ -27,8 +27,8 @@ use App\Http\Controllers\Host\RefundController;
 use App\Http\Controllers\Host\ReviewController as HostReviewController;
 use App\Http\Controllers\Host\RoomAssignmentController;
 use App\Http\Controllers\Host\RoomController;
-use App\Http\Controllers\Host\RoomImageController;
 use App\Http\Controllers\Host\RoomStatusController;
+use App\Http\Controllers\Host\RoomTypeController;
 use App\Http\Controllers\Host\ServiceController;
 use App\Http\Controllers\Host\StayController;
 use App\Http\Controllers\Host\UserController;
@@ -41,7 +41,8 @@ use Illuminate\Support\Facades\Route;
 Route::get('/', [HomeController::class, 'index'])->name('home');
 
 Route::get('/rooms', [GuestRoomController::class, 'index'])->name('rooms.index');
-Route::get('/rooms/{room}', [GuestRoomController::class, 'show'])->name('rooms.show');
+Route::get('/rooms/{room}', [GuestRoomController::class, 'legacyRoom'])->name('rooms.show');
+Route::get('/room-types/{roomType}', [GuestRoomController::class, 'show'])->name('room-types.show');
 
 Route::get('/tra-cuu-dat-phong', [BookingLookupController::class, 'show'])->name('booking-lookup.show');
 Route::post('/tra-cuu-dat-phong', [BookingLookupController::class, 'search'])
@@ -132,10 +133,10 @@ Route::middleware('auth')->group(function () {
             Route::get('/bookings/{booking}/status', [GuestBookingController::class, 'status'])
                 ->name('guest.bookings.status');
 
-            Route::get('/rooms/{room}/book', [GuestBookingController::class, 'create'])
+            Route::get('/room-types/{roomType}/book', [GuestBookingController::class, 'create'])
                 ->name('guest.bookings.create');
 
-            Route::post('/rooms/{room}/book', [GuestBookingController::class, 'store'])
+            Route::post('/room-types/{roomType}/book', [GuestBookingController::class, 'store'])
                 ->middleware('throttle:20,1')
                 ->name('guest.bookings.store');
 
@@ -289,14 +290,16 @@ Route::middleware('auth')->group(function () {
 
                 Route::resource('rooms', RoomController::class)->except(['index', 'show']);
 
-                Route::post('/rooms/{room}/images', [RoomImageController::class, 'store'])
-                    ->name('rooms.images.store');
+                Route::resource('room-types', RoomTypeController::class)->except(['show']);
 
-                Route::delete('/room-images/{roomImage}', [RoomImageController::class, 'destroy'])
-                    ->name('rooms.images.destroy');
+                Route::post('/room-types/{roomType}/images', [RoomTypeController::class, 'storeImage'])
+                    ->name('room-types.images.store');
 
-                Route::post('/room-images/{roomImage}/main', [RoomImageController::class, 'setMain'])
-                    ->name('rooms.images.main');
+                Route::delete('/room-type-images/{image}', [RoomTypeController::class, 'destroyImage'])
+                    ->name('room-type-images.destroy');
+
+                Route::post('/room-type-images/{image}/main', [RoomTypeController::class, 'setMainImage'])
+                    ->name('room-type-images.main');
 
                 Route::post('/refunds/{booking}/approve', [RefundController::class, 'approve'])
                     ->name('refunds.approve');

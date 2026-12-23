@@ -57,7 +57,7 @@ class StoreWalkInBookingRequest extends FormRequest
                 if ($room && (int) $this->input('guest_count') > $room->capacity) {
                     $validator->errors()->add(
                         'guest_count',
-                        "Phòng {$room->room_name} không đáp ứng số lượng khách: sức chứa tối đa {$room->capacity} khách."
+                        "Phòng {$room->room_code} ({$room->room_name}) không đáp ứng số lượng khách: sức chứa tối đa {$room->capacity} khách."
                     );
                 }
             },

@@ -4,10 +4,10 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 
-class RoomImage extends Model
+class RoomTypeImage extends Model
 {
     protected $fillable = [
-        'room_id',
+        'room_type_id',
         'image_path',
         'is_main',
     ];
@@ -16,8 +16,8 @@ class RoomImage extends Model
         'is_main' => 'boolean',
     ];
 
-    public function room()
+    public function roomType()
     {
-        return $this->belongsTo(Room::class);
+        return $this->belongsTo(RoomType::class);
     }
 }

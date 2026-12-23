@@ -6,7 +6,7 @@
 
     $menuItems = array_filter([
         ['home', 'nav-home', 'fa-house', 'Trang Chủ', 'home'],
-        ['rooms.index', 'nav-room', 'fa-bed', 'Phòng', 'rooms.*'],
+        ['rooms.index', 'nav-room', 'fa-bed', 'Loại phòng', ['rooms.*', 'room-types.*']],
         ! $user ? ['booking-lookup.show', 'nav-booking', 'fa-magnifying-glass', 'Tra cứu đặt phòng', 'booking-lookup.*'] : null,
         $isGuest ? ['guest.bookings.index', 'nav-booking', 'fa-calendar-check', 'Đặt phòng của tôi', 'guest.bookings.*'] : null,
         $isGuest ? ['profile.edit', 'nav-profile', 'fa-user', 'Hồ sơ cá nhân', 'profile.*'] : null,

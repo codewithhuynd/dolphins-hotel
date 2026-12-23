@@ -12,6 +12,11 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Str;
 
+/**
+ * @property \Illuminate\Support\Carbon $check_in_date
+ * @property \Illuminate\Support\Carbon $check_out_date
+ * @property \Illuminate\Support\Carbon|null $original_check_out_date
+ */
 class Booking extends Model
 {
     use HasFactory;
@@ -26,6 +31,7 @@ class Booking extends Model
         'user_id',
         'source',
         'created_by_user_id',
+        'room_type_id',
         'room_id',
         'check_in_date',
         'check_out_date',
@@ -62,6 +68,16 @@ class Booking extends Model
         'checked_out_at' => 'datetime',
     ];
 
+    protected static function booted(): void
+    {
+        // Đơn luôn thuộc một loại phòng: nếu tạo kèm phòng cụ thể mà thiếu room_type_id thì lấy theo phòng.
+        static::creating(function (Booking $booking) {
+            if (! $booking->room_type_id && $booking->room_id) {
+                $booking->room_type_id = Room::withTrashed()->whereKey($booking->room_id)->value('room_type_id');
+            }
+        });
+    }
+
     public function user()
     {
         return $this->belongsTo(User::class);
@@ -80,6 +96,11 @@ class Booking extends Model
     public function room()
     {
         return $this->belongsTo(Room::class);
+    }
+
+    public function roomType()
+    {
+        return $this->belongsTo(RoomType::class);
     }
 
     public function payments()
@@ -229,34 +250,24 @@ class Booking extends Model
     public function confirmationProblems(): array
     {
         $problems = [];
-        $room = $this->room;
+        $type = $this->roomType;
 
         if ($this->check_in_date->lt(today())) {
             $problems[] = 'Ngày nhận phòng ('.$this->check_in_date->format('d/m/Y').') đã qua.';
         }
 
-        if (! $room) {
-            $problems[] = 'Phòng của phiếu này không còn tồn tại.';
+        if (! $type) {
+            $problems[] = 'Loại phòng của phiếu này không còn tồn tại.';
 
             return $problems;
         }
 
-        if ($this->guest_count > $room->capacity) {
-            $problems[] = "Số khách ({$this->guest_count}) vượt quá sức chứa hiện tại của phòng (tối đa {$room->capacity} khách).";
+        if ($this->guest_count > $type->capacity) {
+            $problems[] = "Số khách ({$this->guest_count}) vượt quá sức chứa của loại phòng {$type->name} (tối đa {$type->capacity} khách).";
         }
 
-        if (! $room->isBookable()) {
-            $problems[] = 'Phòng đang bảo trì, không thể nhận khách.';
-        }
-
-        $conflict = $room->bookings()
-            ->overlapping($this->check_in_date->toDateString(), $this->check_out_date->toDateString())
-            ->whereKeyNot($this->id)
-            ->first();
-
-        if ($conflict) {
-            $problems[] = "Phòng đã có phiếu {$conflict->booking_code} trùng thời gian lưu trú "
-                .'('.$conflict->check_in_date->format('d/m/Y').' - '.$conflict->check_out_date->format('d/m/Y').').';
+        if (! $type->hasAvailability($this->check_in_date->toDateString(), $this->check_out_date->toDateString(), $this->id)) {
+            $problems[] = 'Loại phòng '.$type->name.' đã hết phòng trong khoảng thời gian lưu trú này.';
         }
 
         return $problems;
@@ -283,7 +294,12 @@ class Booking extends Model
 
     public function roomTypeLabel(): string
     {
-        return $this->room?->typeLabel() ?? '—';
+        return $this->roomType?->name ?? '—';
+    }
+
+    public function roomLabel(): string
+    {
+        return $this->room?->room_code ?? 'Chưa xếp phòng';
     }
 
     public function assignmentBlockReason(): ?string
@@ -308,12 +324,8 @@ class Booking extends Model
             return $code.' đang ở trạng thái "'.$room->statusLabel().'", chưa sẵn sàng đón khách hôm nay.';
         }
 
-        if ($room->capacity < $this->guest_count) {
-            return $code.' chỉ chứa tối đa '.$room->capacity.' khách, không phù hợp với '.$this->guest_count.' khách của đặt phòng.';
-        }
-
-        if ($this->room && $room->typeLabel() !== $this->room->typeLabel()) {
-            return $code.' là '.mb_strtolower($room->typeLabel()).', không đúng loại '.mb_strtolower($this->room->typeLabel()).' khách đã đặt.';
+        if ((int) $room->room_type_id !== (int) $this->room_type_id) {
+            return $code.' thuộc loại '.$room->room_name.', không đúng loại '.$this->roomTypeLabel().' khách đã đặt.';
         }
 
         $conflict = $room->bookings()

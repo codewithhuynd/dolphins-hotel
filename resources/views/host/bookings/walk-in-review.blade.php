@@ -17,7 +17,8 @@
 
     <div class="card">
         <h2>Thông tin lưu trú</h2>
-        <div class="summary-row"><span>Phòng</span><strong>{{ $room->room_name }} ({{ $room->room_code }})</strong></div>
+        <div class="summary-row"><span>Loại phòng</span><strong>{{ $room->room_name }}</strong></div>
+        <div class="summary-row"><span>Phòng được xếp</span><strong>{{ $room->room_code }} · Tầng {{ $room->floor }}{{ $room->note ? ' · '.$room->note : '' }}</strong></div>
         <div class="summary-row"><span>Nhận phòng</span><strong>{{ $checkIn->format('d/m/Y') }}</strong></div>
         <div class="summary-row"><span>Trả phòng</span><strong>{{ $checkOut->format('d/m/Y') }}</strong></div>
         <div class="summary-row"><span>Số khách</span><strong>{{ $data['guest_count'] }} / tối đa {{ $room->capacity }}</strong></div>

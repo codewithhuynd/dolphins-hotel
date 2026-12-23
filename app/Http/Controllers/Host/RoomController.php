@@ -9,6 +9,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\RoomRequest;
 use App\Models\Room;
 use App\Models\RoomStatusLog;
+use App\Models\RoomType;
 use App\Services\RoomStatusService;
 use Illuminate\Support\Facades\DB;
 
@@ -16,14 +17,22 @@ class RoomController extends Controller
 {
     public function index()
     {
-        $rooms = Room::latest()->get();
+        $rooms = Room::query()->with('roomType')->orderBy('floor')->orderBy('room_code')->get();
 
-        return view('host.rooms.index', compact('rooms'));
+        return view('host.rooms.index', [
+            'rooms' => $rooms,
+            'floors' => $rooms->groupBy('floor'),
+            'roomTypeCount' => RoomType::count(),
+        ]);
     }
 
     public function create()
     {
-        return view('host.rooms.create');
+        if (! RoomType::exists()) {
+            return redirect()->route('host.room-types.create')->with('error', 'Vui lòng tạo loại phòng trước khi thêm phòng.');
+        }
+
+        return view('host.rooms.create', ['roomTypes' => RoomType::orderBy('price')->get()]);
     }
 
     public function store(RoomRequest $request)
@@ -36,7 +45,10 @@ class RoomController extends Controller
 
     public function edit(Room $room)
     {
-        return view('host.rooms.edit', compact('room'));
+        return view('host.rooms.edit', [
+            'room' => $room->load('roomType'),
+            'roomTypes' => RoomType::orderBy('price')->get(),
+        ]);
     }
 
     public function update(RoomRequest $request, Room $room)
@@ -51,17 +63,15 @@ class RoomController extends Controller
             }
         }
 
-        if ((int) $validated['capacity'] < $room->capacity) {
-            $tooBig = $room->bookings()
+        if ((int) $validated['room_type_id'] !== (int) $room->room_type_id) {
+            $assigned = $room->bookings()
                 ->whereIn('status', BookingStatus::activeValues())
-                ->where('guest_count', '>', (int) $validated['capacity'])
                 ->orderBy('check_in_date')
                 ->first();
 
-            if ($tooBig) {
-                return back()->withInput()->withErrors(['capacity' => 'Không thể giảm sức chứa xuống '.$validated['capacity']
-                    .' khách: đặt phòng '.$tooBig->booking_code.' ('.$tooBig->check_in_date->format('d/m/Y').') có '
-                    .$tooBig->guest_count.' khách. Vui lòng đổi phòng cho đặt phòng đó trước.']);
+            if ($assigned) {
+                return back()->withInput()->withErrors(['room_type_id' => 'Không thể đổi loại phòng: phòng đang được xếp cho đặt phòng '
+                    .$assigned->booking_code.' ('.$assigned->check_in_date->format('d/m/Y').'). Vui lòng xếp đơn đó sang phòng khác trước.']);
             }
         }
 

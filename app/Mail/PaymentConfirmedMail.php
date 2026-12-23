@@ -34,7 +34,7 @@ class PaymentConfirmedMail extends Mailable
             with: [
                 'guestName' => $booking?->user?->full_name ?? 'Khách hàng',
                 'bookingCode' => $booking?->booking_code ?? $this->payment->booking_id,
-                'roomName' => $booking?->room?->room_name ?? 'Phòng',
+                'roomName' => $booking ? $booking->roomTypeLabel().($booking->room ? ' · Phòng '.$booking->room->room_code : '') : 'Phòng',
                 'paymentTypeLabel' => $paymentTypeLabel,
                 'amount' => number_format((float) $this->payment->deposit_amount, 0, ',', '.').' VND',
                 'status' => 'Thanh toán thành công',

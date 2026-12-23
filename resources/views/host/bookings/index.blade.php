@@ -206,7 +206,8 @@
                     </td>
 
                     <td>
-                        {{ $booking->room?->room_name ?? '—' }}
+                        {{ $booking->roomTypeLabel() }}
+                        <div style="font-size:12px;{{ $booking->room ? 'color:#5A626E;' : 'color:#8A2722;font-weight:700;' }}">{{ $booking->roomLabel() }}</div>
                     </td>
 
                     <td style="white-space:nowrap;">

@@ -36,7 +36,7 @@
         <h2>Đặt phòng &amp; khách hàng</h2>
         <div class="summary-row"><span>Khách hàng</span><strong>{{ $booking->customerName() }} · {{ $booking->contact_phone }}</strong></div>
         <div class="summary-row"><span>Tài khoản</span><strong>{{ $booking->user ? $booking->user->email : 'Không có tài khoản (thanh toán theo mã đặt phòng)' }}</strong></div>
-        <div class="summary-row"><span>Phòng</span><strong>{{ $booking->room?->room_name ?? '—' }}</strong></div>
+        <div class="summary-row"><span>Phòng</span><strong>{{ $booking->roomTypeLabel() }} · {{ $booking->roomLabel() }}</strong></div>
         <div class="summary-row"><span>Lưu trú</span><strong>{{ $booking->check_in_date->format('d/m/Y') }} - {{ $booking->check_out_date->format('d/m/Y') }} ({{ $booking->nights() }} đêm)</strong></div>
         <div class="summary-row"><span>Trạng thái phiếu</span><strong>{{ $booking->displayStatusLabel() }}</strong></div>
     </div>

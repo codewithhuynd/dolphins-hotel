@@ -1,7 +1,7 @@
 @extends('layouts.guest')
 
 @section('title')
-Xem lại đặt phòng - {{ $room->room_name }}
+Xem lại đặt phòng - {{ $roomType->name }}
 @endsection
 
 @push('styles')
@@ -30,8 +30,8 @@ Xem lại đặt phòng - {{ $room->room_name }}
         </p>
 
         <div class="grid sm:grid-cols-2 gap-4 mb-8 text-sm">
-            <div class="meta-box"><span class="text-muted">Phòng</span><strong class="text-charcoal">{{ $room->room_name }} ({{ $room->room_code }})</strong></div>
-            <div class="meta-box"><span class="text-muted">Số khách</span><strong class="text-charcoal">{{ $data['guest_count'] }} / tối đa {{ $room->capacity }}</strong></div>
+            <div class="meta-box"><span class="text-muted">Loại phòng</span><strong class="text-charcoal">{{ $roomType->name }}</strong></div>
+            <div class="meta-box"><span class="text-muted">Số khách</span><strong class="text-charcoal">{{ $data['guest_count'] }} / tối đa {{ $roomType->capacity }}</strong></div>
             <div class="meta-box"><span class="text-muted">Nhận phòng</span><strong class="text-charcoal">{{ $checkIn->format('d/m/Y') }}</strong></div>
             <div class="meta-box"><span class="text-muted">Trả phòng</span><strong class="text-charcoal">{{ $checkOut->format('d/m/Y') }}</strong></div>
             <div class="meta-box"><span class="text-muted">Người liên hệ</span><strong class="text-charcoal">{{ $data['contact_name'] }}</strong></div>
@@ -74,7 +74,7 @@ Xem lại đặt phòng - {{ $room->room_name }}
             khi khách sạn xác nhận đơn, bạn sẽ được thông báo để chuyển tiền cọc.
         </div>
 
-        <form method="POST" action="{{ route('guest.bookings.store', $room) }}">
+        <form method="POST" action="{{ route('guest.bookings.store', $roomType) }}">
             @csrf
             @foreach(['check_in_date', 'check_out_date', 'guest_count', 'contact_name', 'contact_phone', 'contact_email', 'note'] as $field)
                 <input type="hidden" name="{{ $field }}" value="{{ $data[$field] ?? '' }}">

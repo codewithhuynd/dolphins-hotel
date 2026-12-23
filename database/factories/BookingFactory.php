@@ -4,6 +4,7 @@ namespace Database\Factories;
 
 use App\Models\Booking;
 use App\Models\Room;
+use App\Models\RoomType;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
@@ -19,6 +20,9 @@ class BookingFactory extends Factory
             'booking_code' => 'BK-'.strtoupper(fake()->unique()->bothify('########')),
             'user_id' => User::factory()->state(['role' => 'guest']),
             'room_id' => Room::factory(),
+            'room_type_id' => fn (array $attributes) => $attributes['room_id']
+                ? Room::withTrashed()->find($attributes['room_id'])?->room_type_id
+                : RoomType::factory(),
             'check_in_date' => $checkIn,
             'check_out_date' => now()->addDays(12)->toDateString(),
             'guest_count' => 1,

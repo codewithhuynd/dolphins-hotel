@@ -3,7 +3,8 @@
 namespace Tests\Feature\Room;
 
 use App\Models\Room;
-use App\Models\RoomImage;
+use App\Models\RoomType;
+use App\Models\RoomTypeImage;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -47,9 +48,8 @@ class RoomManagementTest extends TestCase
         $this->actingAs($host)
             ->post(route('host.rooms.store'), [
                 'room_code' => 'P999',
-                'room_name' => 'Phòng thử',
-                'price' => 500000,
-                'capacity' => 2,
+                'room_type_id' => RoomType::factory()->create()->id,
+                'floor' => 1,
                 'status' => 'booked',
             ])
             ->assertSessionHasErrors('status');
@@ -61,17 +61,17 @@ class RoomManagementTest extends TestCase
     {
         Storage::fake('public');
         $host = User::factory()->create(['role' => 'host']);
-        $room = Room::factory()->create();
+        $type = RoomType::factory()->create();
 
-        $this->actingAs($host)->post(route('host.rooms.images.store', $room), [
+        $this->actingAs($host)->post(route('host.room-types.images.store', $type), [
             'images' => [UploadedFile::fake()->image('a.jpg'), UploadedFile::fake()->image('b.jpg')],
         ]);
 
-        [$first, $second] = RoomImage::where('room_id', $room->id)->orderBy('id')->get();
+        [$first, $second] = RoomTypeImage::where('room_type_id', $type->id)->orderBy('id')->get();
         $this->assertTrue($first->is_main);
         $this->assertFalse($second->is_main);
 
-        $this->actingAs($host)->delete(route('host.rooms.images.destroy', $first));
+        $this->actingAs($host)->delete(route('host.room-type-images.destroy', $first));
 
         $this->assertTrue($second->fresh()->is_main);
     }

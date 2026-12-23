@@ -17,6 +17,20 @@ class PaymentMethod extends Model
         'is_active' => 'boolean',
     ];
 
+    /**
+     * Giá trị ghi vào cột payments.payment_method (enum: cash, banking, momo, vnpay).
+     * Loại "bank_transfer" của phương thức thanh toán tương ứng với "banking".
+     */
+    public function paymentColumnValue(): string
+    {
+        return match ($this->type) {
+            'cash' => 'cash',
+            'momo' => 'momo',
+            'vnpay' => 'vnpay',
+            default => 'banking',
+        };
+    }
+
     public function typeLabel(): string
     {
         return self::TYPES[$this->type] ?? $this->type;

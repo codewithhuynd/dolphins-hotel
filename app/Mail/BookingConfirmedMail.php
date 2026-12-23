@@ -31,7 +31,7 @@ class BookingConfirmedMail extends Mailable
             with: [
                 'guestName' => $this->booking->customerName(),
                 'bookingCode' => $this->booking->booking_code,
-                'roomName' => $this->booking->room?->room_name ?? 'Phòng',
+                'roomName' => $this->booking->roomTypeLabel().($this->booking->room ? ' · Phòng '.$this->booking->room->room_code : ''),
                 'checkIn' => $this->booking->check_in_date->format('d/m/Y'),
                 'checkOut' => $this->booking->check_out_date->format('d/m/Y'),
                 'guestCount' => $this->booking->guest_count,

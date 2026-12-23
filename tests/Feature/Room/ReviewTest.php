@@ -77,10 +77,13 @@ class ReviewTest extends TestCase
         $visible = Booking::factory()->create(['room_id' => $room->id, 'status' => 'completed']);
         $hidden = Booking::factory()->create(['room_id' => $room->id, 'status' => 'completed']);
 
-        Review::create(['booking_id' => $visible->id, 'user_id' => $visible->user_id, 'room_id' => $room->id, 'rating' => 4, 'comment' => 'Nhận xét hiển thị']);
-        Review::create(['booking_id' => $hidden->id, 'user_id' => $hidden->user_id, 'room_id' => $room->id, 'rating' => 1, 'comment' => 'Nhận xét bị ẩn', 'is_hidden' => true]);
+        Review::create(['booking_id' => $visible->id, 'user_id' => $visible->user_id, 'room_id' => $room->id, 'room_type_id' => $room->room_type_id, 'rating' => 4, 'comment' => 'Nhận xét hiển thị']);
+        Review::create(['booking_id' => $hidden->id, 'user_id' => $hidden->user_id, 'room_id' => $room->id, 'room_type_id' => $room->room_type_id, 'rating' => 1, 'comment' => 'Nhận xét bị ẩn', 'is_hidden' => true]);
 
-        $this->get(route('rooms.show', $room))
+        // Đánh giá hiển thị theo loại phòng; đường dẫn cũ /rooms/{room} chuyển hướng sang trang loại phòng.
+        $this->get(route('rooms.show', $room))->assertRedirect(route('room-types.show', $room->room_type_id));
+
+        $this->get(route('room-types.show', $room->roomType))
             ->assertOk()
             ->assertSee('Nhận xét hiển thị')
             ->assertDontSee('Nhận xét bị ẩn')

@@ -57,7 +57,7 @@
             <thead>
                 <tr>
                     <th>Mã phòng</th>
-                    <th>Tên phòng</th>
+                    <th>Tầng</th>
                     <th>Loại phòng</th>
                     <th>Trạng thái</th>
                     <th>Khách đang ở / đặt phòng kế tiếp</th>
@@ -73,8 +73,8 @@
                     @endphp
                     <tr>
                         <td style="font-weight:700;">{{ $room->room_code }}</td>
-                        <td>{{ $room->room_name }}</td>
-                        <td>{{ $room->typeLabel() }} <div class="muted">{{ $room->capacity }} khách</div></td>
+                        <td>{{ $room->floor }}</td>
+                        <td>{{ $room->room_name }} <div class="muted">{{ $room->capacity }} khách{{ $room->note ? " · ".$room->note : "" }}</div></td>
                         <td><span class="badge {{ $badge($room->status) }}">{{ $room->statusLabel() }}</span></td>
                         <td>
                             @if ($stay)

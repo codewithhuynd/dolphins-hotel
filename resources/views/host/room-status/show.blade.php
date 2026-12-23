@@ -38,8 +38,8 @@
     <div class="card">
         <h2>Thông tin phòng</h2>
         <div class="summary-row"><span>Mã phòng</span><strong>{{ $room->room_code }}</strong></div>
-        <div class="summary-row"><span>Tên phòng</span><strong>{{ $room->room_name }}</strong></div>
-        <div class="summary-row"><span>Loại phòng</span><strong>{{ $room->typeLabel() }} ({{ $room->capacity }} khách)</strong></div>
+        <div class="summary-row"><span>Loại phòng</span><strong>{{ $room->room_name }} ({{ $room->capacity }} khách) · Tầng {{ $room->floor }}</strong></div>
+        <div class="summary-row"><span>Ghi chú phòng</span><strong>{{ $room->note ?? "—" }}</strong></div>
         <div class="summary-row"><span>Trạng thái hiện tại</span><strong><span class="badge {{ $badge($room->status) }}" id="current-status">{{ $room->statusLabel() }}</span></strong></div>
         <div class="summary-row"><span>Cập nhật lần cuối</span><strong>
             @if ($room->status_changed_at)

@@ -173,7 +173,7 @@ class DemoDataSeeder extends Seeder
 
             if ($review = $reviews[$index] ?? null) {
                 $created = Review::create([
-                    'booking_id' => $booking->id, 'user_id' => $guest->id, 'room_id' => $room->id,
+                    'booking_id' => $booking->id, 'user_id' => $guest->id, 'room_id' => $room->id, 'room_type_id' => $room->room_type_id,
                     'rating' => $review[0], 'comment' => $review[1],
                 ]);
                 $created->forceFill(['created_at' => $checkOut->copy()->addDay()->setTime(20, 0)])->saveQuietly();
@@ -232,10 +232,10 @@ class DemoDataSeeder extends Seeder
     private function freeRoom(int $capacity, int $from, int $to, bool $readyNow = false): ?Room
     {
         return Room::bookable()
-            ->where('capacity', '>=', $capacity)
+            ->whereHas('roomType', fn ($query) => $query->where('capacity', '>=', $capacity))
             ->when($readyNow, fn ($query) => $query->where('status', RoomStatus::Available->value))
             ->whereDoesntHave('bookings', fn ($query) => $query->overlapping(today()->addDays($from)->toDateString(), today()->addDays($to)->toDateString()))
-            ->orderBy('capacity')->orderBy('id')
+            ->orderBy(\App\Models\RoomType::select('capacity')->whereColumn('room_types.id', 'rooms.room_type_id'))->orderBy('id')
             ->first();
     }
 
@@ -255,6 +255,7 @@ class DemoDataSeeder extends Seeder
         $booking = Booking::create(array_merge([
             'booking_code' => self::CODE_PREFIX.sprintf('%02d', ++$this->sequence),
             'user_id' => $guest?->id,
+            'room_type_id' => $room->room_type_id,
             'room_id' => $room->id,
             'check_in_date' => $checkIn->toDateString(),
             'check_out_date' => $checkOut->toDateString(),

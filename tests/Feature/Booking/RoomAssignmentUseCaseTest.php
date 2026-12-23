@@ -5,6 +5,7 @@ namespace Tests\Feature\Booking;
 use App\Models\Booking;
 use App\Models\Room;
 use App\Models\RoomAssignment;
+use App\Models\RoomType;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -30,8 +31,9 @@ class RoomAssignmentUseCaseTest extends TestCase
         $this->receptionist = User::factory()->create(['role' => 'receptionist', 'full_name' => 'Lễ Tân Mai']);
         $this->guest = User::factory()->create(['role' => 'guest', 'full_name' => 'Khách Hùng']);
 
-        $this->requested = Room::factory()->create(['room_code' => 'P101', 'room_name' => 'Phòng Vườn', 'capacity' => 2]);
-        $this->other = Room::factory()->create(['room_code' => 'P102', 'room_name' => 'Phòng Biển', 'capacity' => 2]);
+        $type = RoomType::factory()->create(['name' => 'Phòng đôi', 'capacity' => 2]);
+        $this->requested = Room::factory()->ofType($type)->create(['room_code' => 'P101']);
+        $this->other = Room::factory()->ofType($type)->create(['room_code' => 'P102']);
 
         $this->booking = Booking::factory()->create([
             'booking_code' => 'BK-ASSIGN01',
@@ -69,7 +71,7 @@ class RoomAssignmentUseCaseTest extends TestCase
         $this->travelTo(now()->setTime(9, 0));
         $this->assign($this->requested, ['note' => 'Khách quen'])
             ->assertRedirect(route('host.room-assignments.show', $this->booking))
-            ->assertSessionHas('success', 'Đã phân phòng P101 (Phòng Vườn) cho đặt phòng BK-ASSIGN01 lúc '.now()->format('H:i d/m/Y').'.');
+            ->assertSessionHas('success', 'Đã phân phòng P101 (Phòng đôi) cho đặt phòng BK-ASSIGN01 lúc '.now()->format('H:i d/m/Y').'.');
 
         $booking = $this->booking->fresh();
         $this->assertSame($this->requested->id, $booking->room_id);
@@ -142,7 +144,8 @@ class RoomAssignmentUseCaseTest extends TestCase
 
     public function test_a4_no_suitable_room(): void
     {
-        $this->booking->update(['guest_count' => 3]);
+        $this->requested->update(['status' => 'maintenance']);
+        $this->other->update(['status' => 'maintenance']);
 
         $this->actingAs($this->receptionist)->get(route('host.room-assignments.show', $this->booking))
             ->assertSee('Hiện không có phòng nào đáp ứng yêu cầu của đặt phòng này');
@@ -188,22 +191,13 @@ class RoomAssignmentUseCaseTest extends TestCase
         $this->assertSame(0, RoomAssignment::count());
     }
 
-    public function test_a7_capacity_too_small(): void
+    public function test_qd10_room_must_match_booked_room_type(): void
     {
-        $this->booking->update(['guest_count' => 3]);
-        $single = Room::factory()->create(['room_code' => 'P103', 'capacity' => 2]);
-
-        $this->assign($single)->assertSessionHasErrors([
-            'room_id' => 'Phòng P103 chỉ chứa tối đa 2 khách, không phù hợp với 3 khách của đặt phòng.',
-        ]);
-    }
-
-    public function test_qd03_room_must_match_booked_room_type(): void
-    {
-        $family = Room::factory()->create(['room_code' => 'P301', 'capacity' => 4]);
+        // Loại phòng so theo room_type_id, không còn suy từ sức chứa.
+        $family = Room::factory()->create(['room_code' => 'P301', 'room_name' => 'Family', 'capacity' => 4]);
 
         $this->assign($family)->assertSessionHasErrors([
-            'room_id' => 'Phòng P301 là phòng gia đình, không đúng loại phòng đôi khách đã đặt.',
+            'room_id' => 'Phòng P301 thuộc loại Family, không đúng loại Phòng đôi khách đã đặt.',
         ]);
     }
 

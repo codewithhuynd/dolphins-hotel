@@ -30,14 +30,14 @@ class RoomStatusController extends Controller
         }
 
         $rooms = Room::query()
-            ->with(['statusChangedBy', 'bookings' => fn ($query) => $query
+            ->with(['roomType', 'statusChangedBy', 'bookings' => fn ($query) => $query
                 ->whereIn('status', [BookingStatus::CheckedIn->value, BookingStatus::Confirmed->value, BookingStatus::AwaitingDeposit->value, BookingStatus::Pending->value])
                 ->whereDate('check_out_date', '>=', today())
                 ->orderBy('check_in_date')
                 ->with('user')])
             ->when($keyword !== '', fn (Builder $query) => $query->where(fn (Builder $query) => $query
                 ->where('room_code', 'like', '%'.$keyword.'%')
-                ->orWhere('room_name', 'like', '%'.$keyword.'%')))
+                ->orWhereHas('roomType', fn (Builder $type) => $type->where('name', 'like', '%'.$keyword.'%'))))
             ->when($filters['status'] ?? null, fn (Builder $query, string $status) => $query->where('status', $status))
             ->orderBy('room_code')
             ->get();

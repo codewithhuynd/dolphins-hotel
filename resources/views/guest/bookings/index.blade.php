@@ -56,11 +56,11 @@
                 <div>
 
                     <span class="text-[10px] uppercase tracking-[0.2em] text-gold-text font-bold block mb-1">
-                        TÊN PHÒNG NGHỈ DƯỠNG
+                        LOẠI PHÒNG
                     </span>
 
                     <h2 class="font-serif-luxury text-2xl md:text-3xl text-navy font-semibold tracking-wide">
-                        {{ $booking->room?->room_name ?? 'Phòng không còn tồn tại' }}
+                        {{ $booking->roomTypeLabel() }}
                     </h2>
 
                 </div>

@@ -74,7 +74,7 @@ class StatisticsServiceTest extends TestCase
 
     private function createRoom(string $code): Room
     {
-        return Room::create([
+        return Room::factory()->create([
             'room_code' => $code,
             'room_name' => $code,
             'description' => 'Phòng thống kê',

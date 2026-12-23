@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\AboutSection;
 use App\Models\HotelSetting;
+use App\Http\Controllers\Guest\RoomController;
 use App\Models\Room;
 use App\Models\Service;
 use Illuminate\Http\Request;
@@ -28,10 +29,8 @@ class HomeController extends Controller
         }
 
         try {
-            $query = Room::with('images')->bookable()->filter($request->query());
-
             $roomCount = Room::count();
-            $rooms = $query->take(6)->get();
+            $rooms = RoomController::search($request->query())->take(6);
         } catch (\Throwable $e) {
             $rooms = collect();
             $roomCount = 0;

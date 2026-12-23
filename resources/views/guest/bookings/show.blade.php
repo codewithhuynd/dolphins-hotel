@@ -64,14 +64,12 @@
             <h2 class="text-sm uppercase tracking-wider text-navy font-bold mb-5">Phòng &amp; thời gian lưu trú</h2>
             <dl class="grid grid-cols-2 gap-5 text-sm">
                 <div class="col-span-2">
-                    <dt class="text-xs uppercase tracking-wider text-muted mb-1">Phòng</dt>
+                    <dt class="text-xs uppercase tracking-wider text-muted mb-1">Loại phòng · Phòng</dt>
                     <dd class="text-navy font-semibold text-base">
-                        @if($booking->room)
-                            <a href="{{ route('rooms.show', $booking->room) }}" class="hover:text-navy">{{ $booking->room->room_name }}</a>
-                            <span class="text-muted font-normal">({{ $booking->room->room_code }})</span>
-                        @else
-                            Phòng không còn tồn tại
+                        @if($booking->roomType)
+                            <a href="{{ route('room-types.show', $booking->roomType) }}" class="hover:text-navy">{{ $booking->roomType->name }}</a>
                         @endif
+                        <span class="text-muted font-normal">· {{ $booking->room ? 'Phòng '.$booking->room->room_code.' (tầng '.$booking->room->floor.')' : 'Khách sạn sẽ xếp phòng trước ngày nhận phòng' }}</span>
                     </dd>
                 </div>
                 <div>
@@ -244,7 +242,7 @@
                 {{ $review ? 'Đánh giá của bạn' : 'Đánh giá kỳ nghỉ' }}
             </h2>
             <p class="mb-5 text-sm text-muted">
-                Chia sẻ trải nghiệm của bạn tại phòng {{ $booking->room->room_name }}.
+                Chia sẻ trải nghiệm của bạn về loại phòng {{ $booking->roomTypeLabel() }}.
                 @if($review?->is_hidden)
                     <span class="font-semibold text-wait">Đánh giá này đang bị khách sạn ẩn khỏi trang phòng.</span>
                 @endif

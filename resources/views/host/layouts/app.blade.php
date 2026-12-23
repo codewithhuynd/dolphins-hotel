@@ -42,6 +42,7 @@
                 ['route' => 'host.payment-methods.index', 'active' => ['host.payment-methods.*'], 'icon' => 'fa-credit-card', 'label' => 'Phương thức thanh toán', 'host' => true],
             ],
             'Khách sạn' => [
+                ['route' => 'host.room-types.index', 'active' => ['host.room-types.*'], 'icon' => 'fa-layer-group', 'label' => 'Loại phòng', 'host' => true],
                 ['route' => 'host.rooms.index', 'active' => ['host.rooms.*'], 'icon' => 'fa-bed', 'label' => 'Quản lý phòng'],
                 ['route' => 'host.contact-messages.index', 'active' => ['host.contact-messages.*'], 'icon' => 'fa-envelope', 'label' => 'Tin nhắn liên hệ'],
                 ['route' => 'host.reviews.index', 'active' => ['host.reviews.*'], 'icon' => 'fa-star', 'label' => 'Đánh giá phòng', 'host' => true],

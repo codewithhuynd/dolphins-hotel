@@ -29,7 +29,7 @@ class RefundCompletedMail extends Mailable
             with: [
                 'guestName' => $booking?->customerName() ?? 'Khách hàng',
                 'bookingCode' => $booking?->booking_code ?? '—',
-                'roomName' => $booking?->room?->room_name ?? 'Phòng',
+                'roomName' => $booking ? $booking->roomTypeLabel().($booking->room ? ' · Phòng '.$booking->room->room_code : '') : 'Phòng',
                 'refundAmount' => $money((float) $this->refund->amount),
                 'methodLabel' => $this->refund->methodLabel(),
                 'isBanking' => filled($this->refund->bank_account_number),

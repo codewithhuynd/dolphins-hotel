@@ -25,7 +25,7 @@ class StoreBookingRequest extends FormRequest
 
     public function rules(): array
     {
-        $capacity = $this->route('room')->capacity;
+        $capacity = $this->route('roomType')->capacity;
 
         return [
             'check_in_date' => ['required', 'date', 'after_or_equal:today'],
@@ -66,7 +66,7 @@ class StoreBookingRequest extends FormRequest
 
     public function messages(): array
     {
-        $capacity = $this->route('room')->capacity;
+        $capacity = $this->route('roomType')->capacity;
 
         return [
             'check_in_date.required' => 'Vui lòng chọn ngày nhận phòng.',
@@ -80,7 +80,7 @@ class StoreBookingRequest extends FormRequest
             'guest_count.required' => 'Vui lòng nhập số lượng khách.',
             'guest_count.integer' => 'Số lượng khách phải là số nguyên.',
             'guest_count.min' => 'Số lượng khách tối thiểu là 1.',
-            'guest_count.max' => 'Số lượng khách vượt quá sức chứa của phòng (tối đa '.$capacity.' khách).',
+            'guest_count.max' => 'Số lượng khách vượt quá sức chứa của loại phòng (tối đa '.$capacity.' khách).',
 
             'contact_name.required' => 'Vui lòng nhập tên người liên hệ.',
             'contact_name.string' => 'Tên người liên hệ không hợp lệ.',

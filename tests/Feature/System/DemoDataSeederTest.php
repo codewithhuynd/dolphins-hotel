@@ -55,9 +55,9 @@ class DemoDataSeederTest extends TestCase
     public function test_running_again_refreshes_only_demo_bookings(): void
     {
         $guest = $this->prepare();
-        $room = Room::where('room_code', 'VIP302')->firstOrFail();
+        $room = Room::where('room_code', 'D402')->firstOrFail();
         $real = Booking::create([
-            'booking_code' => 'BK-THAT0001', 'user_id' => $guest->id, 'room_id' => $room->id,
+            'booking_code' => 'BK-THAT0001', 'user_id' => $guest->id, 'room_id' => $room->id, 'room_type_id' => $room->room_type_id,
             'check_in_date' => today()->addDays(9)->toDateString(), 'check_out_date' => today()->addDays(12)->toDateString(),
             'guest_count' => 2, 'contact_name' => 'Khách thật', 'contact_phone' => '0900000099',
             'room_price' => 1800000, 'total_price' => 5400000, 'deposit_amount' => 1620000,

@@ -20,7 +20,7 @@ class BookingSeeder extends Seeder
 
         $roomStandard = Room::where('room_code', 'A101')->first();
         $roomDeluxe = Room::where('room_code', 'B201')->first();
-        $roomVip = Room::where('room_code', 'VIP301')->first();
+        $roomVip = Room::where('room_code', 'D401')->first();
 
         if (! $guest1 || ! $guest2 || ! $roomStandard || ! $roomDeluxe || ! $roomVip) {
             $this->command?->warn('Chạy UserSeeder và RoomSeeder trước khi seed bookings.');
@@ -174,6 +174,7 @@ class BookingSeeder extends Seeder
 
             $attributes = [
                 'user_id' => $item['user_id'],
+                'room_type_id' => $room->room_type_id,
                 'room_id' => $room->id,
                 'check_in_date' => $item['check_in'],
                 'check_out_date' => $item['check_out'],
@@ -250,6 +251,7 @@ class BookingSeeder extends Seeder
             $booking = Booking::create([
                 'booking_code' => sprintf('BK-DEMO-%03d', $i + 8),
                 'user_id' => $user->id,
+                'room_type_id' => $room->room_type_id,
                 'room_id' => $room->id,
                 'check_in_date' => $checkIn,
                 'check_out_date' => $checkOut,

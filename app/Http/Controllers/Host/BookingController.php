@@ -11,6 +11,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Booking;
 use App\Models\Payment;
 use App\Models\Room;
+use App\Models\RoomType;
 use App\Models\RoomStatusLog;
 use App\Services\BookingCancellationService;
 use App\Services\BookingConfirmationMailer;
@@ -51,6 +52,7 @@ class BookingController extends Controller
             $bookings = Booking::with([
                 'user',
                 'room',
+                'roomType',
                 'cancellation',
                 'depositPayment',
                 'finalPayment',
@@ -64,7 +66,8 @@ class BookingController extends Controller
                             ->orWhere('contact_phone', 'like', $like)
                             ->orWhere('contact_email', 'like', $like)
                             ->orWhereHas('user', fn ($user) => $user->where('full_name', 'like', $like)->orWhere('email', 'like', $like))
-                            ->orWhereHas('room', fn ($room) => $room->where('room_name', 'like', $like)->orWhere('room_code', 'like', $like));
+                            ->orWhereHas('room', fn ($room) => $room->where('room_code', 'like', $like))
+                            ->orWhereHas('roomType', fn ($type) => $type->where('name', 'like', $like));
                     });
                 })
                 ->when($filters['status'] ?? null, fn ($query, string $status) => $query->where('status', $status))
@@ -176,7 +179,7 @@ class BookingController extends Controller
                     return ['error' => $this->alreadyHandledMessage($locked)];
                 }
 
-                Room::query()->whereKey($locked->room_id)->lockForUpdate()->first();
+                RoomType::query()->whereKey($locked->room_type_id)->lockForUpdate()->first();
 
                 if ($problems = $locked->confirmationProblems()) {
                     return ['problems' => $problems];
@@ -187,17 +190,6 @@ class BookingController extends Controller
                     'confirmed_at' => now(),
                     'confirmed_by_user_id' => Auth::id(),
                 ]);
-
-                if (! $locked->assigned_at) {
-                    $locked->update(['assigned_at' => now(), 'assigned_by_user_id' => Auth::id()]);
-
-                    $locked->roomAssignments()->create([
-                        'room_id' => $locked->room_id,
-                        'note' => 'Tự phân phòng khách đã chọn khi xác nhận đặt phòng.',
-                        'assigned_by_user_id' => Auth::id(),
-                        'assigned_at' => $locked->assigned_at,
-                    ]);
-                }
 
                 $deposit = Payment::firstOrCreate(
                     [

@@ -55,11 +55,12 @@ class RoomSearchUseCaseTest extends TestCase
         $this->search($this->dates() + ['guests' => 2])
             ->assertOk()
             ->assertSee('Phòng Biển')
-            ->assertSee('800,000 VND')
-            ->assertSee('Còn trống')
-            ->assertSee('Tạm tính 2 đêm')
-            ->assertSee('1,600,000 VND')
-            ->assertSee('phòng còn trống');
+            ->assertSee('800.000 VND')
+            ->assertSee('Còn 1 phòng')
+            ->assertSee('Tổng dự kiến 2 đêm')
+            ->assertSee('1.600.000 VND')
+            ->assertSee('loại phòng còn chỗ')
+            ->assertDontSee($room->room_code);
     }
 
     public function test_step_9_detail_and_booking_links_keep_search_criteria(): void
@@ -68,15 +69,15 @@ class RoomSearchUseCaseTest extends TestCase
         $criteria = $this->dates() + ['guests' => 2];
 
         $this->search($criteria)
-            ->assertSee(e(route('rooms.show', ['room' => $room] + $criteria)), false)
-            ->assertSee(e(route('guest.bookings.create', ['room' => $room] + $criteria)), false);
+            ->assertSee(e(route('room-types.show', ['roomType' => $room->roomType] + $criteria)), false)
+            ->assertSee(e(route('guest.bookings.create', ['roomType' => $room->roomType] + $criteria)), false);
     }
 
-    public function test_search_without_dates_lists_rooms_with_vietnamese_status(): void
+    public function test_search_without_dates_lists_room_types_with_room_count(): void
     {
         Room::factory()->create(['room_name' => 'Phòng Đang Dọn', 'status' => 'cleaning']);
 
-        $this->search()->assertOk()->assertSee('Phòng Đang Dọn')->assertSee('Đang dọn')->assertDontSee('Cleaning');
+        $this->search()->assertOk()->assertSee('Phòng Đang Dọn')->assertSee('Còn 1 phòng')->assertDontSee('Cleaning');
     }
 
     public function test_receptionist_can_search_but_sees_no_booking_button(): void
@@ -88,7 +89,7 @@ class RoomSearchUseCaseTest extends TestCase
             ->get(route('rooms.index', $this->dates()))
             ->assertOk()
             ->assertSee('Phòng Lễ Tân Xem')
-            ->assertDontSee(route('guest.bookings.create', $room), false);
+            ->assertDontSee(route('guest.bookings.create', $room->roomType), false);
     }
 
     public function test_a1_only_one_date_is_rejected(): void
@@ -130,7 +131,7 @@ class RoomSearchUseCaseTest extends TestCase
         $this->search(['guests' => 0])->assertSessionHasErrors(['guests' => 'Số lượng khách phải từ 1 người trở lên.']);
         $this->search(['guests' => 'abc'])->assertSessionHasErrors(['guests' => 'Số lượng khách phải là số nguyên.']);
         $this->search(['guests' => 5])
-            ->assertSessionHasErrors(['guests' => 'Không có phòng nào chứa được quá 4 khách. Vui lòng nhập số khách từ 1 đến 4.']);
+            ->assertSessionHasErrors(['guests' => 'Không có loại phòng nào chứa được quá 4 khách. Vui lòng nhập số khách từ 1 đến 4.']);
     }
 
     public function test_qd02_only_rooms_fitting_the_guest_count_are_shown(): void
@@ -152,7 +153,7 @@ class RoomSearchUseCaseTest extends TestCase
 
         $this->search($this->dates())
             ->assertOk()
-            ->assertSee('Không tìm thấy phòng phù hợp')
+            ->assertSee('Không tìm thấy loại phòng phù hợp')
             ->assertSee('Hãy thử đổi ngày');
     }
 

@@ -36,7 +36,7 @@ class DepositExpireTest extends TestCase
     private function createBooking(string $status, $deadline): Booking
     {
         $user = User::factory()->create(['role' => 'guest']);
-        $room = Room::create([
+        $room = Room::factory()->create([
             'room_code' => 'R-'.uniqid(),
             'room_name' => 'Phòng thử nghiệm',
             'description' => 'Phòng dùng trong kiểm thử',

@@ -214,7 +214,7 @@
 
             <div class="field">
                 <label>Phòng đặt</label>
-                <div class="value">{{ $payment->booking?->room?->room_name ?? '—' }}</div>
+                <div class="value">{{ $payment->booking?->roomTypeLabel() ?? '—' }}</div>
             </div>
 
             <div class="field">

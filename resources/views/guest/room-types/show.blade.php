@@ -1,7 +1,7 @@
 @extends('layouts.guest')
 
 @section('title')
-{{ $room->room_name }} - Dolphins Luxury
+{{ $roomType->name }} - Dolphins Luxury
 @endsection
 
 @push('styles')
@@ -14,13 +14,13 @@
 
     <div class="luxury-card">
 
-        <div class="slider-container {{ $room->images->isEmpty() ? 'no-image' : '' }}">
+        <div class="slider-container {{ $roomType->images->isEmpty() ? 'no-image' : '' }}">
 
-            @foreach($room->images as $index => $img)
+            @foreach($roomType->images as $index => $img)
 
             <img
                 src="{{ asset('storage/' . $img->image_path) }}"
-                alt="{{ $room->room_name }}"
+                alt="{{ $roomType->name }}"
                 class="slide {{ $index === 0 ? 'active' : '' }}">
 
             @endforeach
@@ -31,20 +31,20 @@
 
                 <div class="room-badge">
                     <i class="fa-solid fa-user-group"></i>
-                    Phòng dành cho {{ $room->capacity }} khách
+                    Phòng dành cho {{ $roomType->capacity }} khách
                 </div>
 
                 <h1 class="slider-title font-serif-luxury">
-                    {{ $room->room_name }}
+                    {{ $roomType->name }}
                 </h1>
 
                 <div class="slider-price">
-                    {{ number_format($room->price) }} VND<small> / đêm</small>
+                    {{ number_format($roomType->price, 0, ',', '.') }} VND<small> / đêm</small>
                 </div>
 
             </div>
 
-            @if($room->images->count() > 1)
+            @if($roomType->images->count() > 1)
 
             <button onclick="changeSlide(-1)"
                 class="slider-btn prev">
@@ -67,67 +67,51 @@
         <div class="content-section">
 
             <div class="info-grid">
-
                 <div class="info-box">
-
-                    <div class="info-label">
-                        Mã phòng
-                    </div>
-
-                    <div class="info-value">
-                        {{ $room->room_code }}
-                    </div>
-
+                    <div class="info-label">Sức chứa</div>
+                    <div class="info-value">{{ $roomType->capacity }} khách</div>
                 </div>
-
                 <div class="info-box">
-
-                    <div class="info-label">
-                        Sức chứa
-                    </div>
-
-                    <div class="info-value">
-                        {{ $room->capacity }} khách
-                    </div>
-
+                    <div class="info-label">Nhận phòng / Trả phòng</div>
+                    <div class="info-value">Từ {{ getSetting('check_in_time', '14:00') }} · Trước {{ getSetting('check_out_time', '12:00') }}</div>
                 </div>
-
                 <div class="info-box">
-
-                    <div class="info-label">
-                        Trạng thái
-                    </div>
-
+                    <div class="info-label">Tình trạng</div>
                     <div class="info-value">
-                        <span class="{{ $room->statusTextClass() }}">{{ $room->statusLabel() }}</span>
+                        @if ($availableCount !== null)
+                            <span class="{{ $availableCount > 0 ? 'text-ok' : 'text-wait' }}">{{ $availableCount > 0 ? 'Còn '.$availableCount.' phòng' : 'Hết phòng' }}</span>
+                            <div class="text-xs text-muted">{{ \Illuminate\Support\Carbon::parse(request('check_in'))->format('d/m') }} – {{ \Illuminate\Support\Carbon::parse(request('check_out'))->format('d/m/Y') }}</div>
+                        @else
+                            {{ $sellableCount }} phòng loại này
+                        @endif
                     </div>
-
                 </div>
-
             </div>
 
             <div class="description">
-                {{ $room->description }}
+                {{ $roomType->description }}
             </div>
 
             @if(session('error'))
                 <div class="mt-6 rounded-2xl border border-red-200 bg-red-50 px-5 py-4 text-red-700">{{ session('error') }}</div>
             @endif
 
-            @unless($room->isBookable())
+            @unless($roomType->is_active)
                 <div class="mt-6 rounded-2xl border border-gold bg-wait-soft px-5 py-4 text-wait">
                     <i class="fa-solid fa-screwdriver-wrench"></i>
-                    Phòng đang bảo trì, tạm thời không nhận đặt phòng.
+                    Loại phòng này tạm ngừng nhận đặt phòng.
                 </div>
             @endunless
+
+            <p class="mt-6 text-sm text-muted"><i class="fa-solid fa-circle-info"></i> Bạn đặt theo loại phòng; lễ tân sẽ xếp phòng cụ thể (số phòng, tầng) trước ngày nhận phòng.</p>
 
             <div class="action-bar">
 
                 @auth
 
-                @if(auth()->user()->role === 'guest' && $room->isBookable())
+                @if(auth()->user()->role === 'guest' && $roomType->is_active)
 
-                <a href="{{ route('guest.bookings.create', ['room' => $room, 'check_in' => request('check_in'), 'check_out' => request('check_out')]) }}"
+                <a href="{{ route('guest.bookings.create', ['roomType' => $roomType, 'check_in' => request('check_in'), 'check_out' => request('check_out'), 'guests' => request('guests')]) }}"
                     class="btn-primary">
 
                     <i class="fa-solid fa-calendar-check"></i>
@@ -145,7 +129,7 @@
 
                     <i class="fa-solid fa-arrow-left"></i>
 
-                    Quay lại danh sách phòng
+                    Quay lại danh sách loại phòng
 
                 </a>
 
@@ -166,7 +150,7 @@
 
             <div>
                 <p class="text-xs uppercase tracking-[0.3em] text-wait mb-2">Đánh giá từ khách</p>
-                <h2 class="font-serif-luxury text-3xl text-navy">Khách nói gì về phòng này</h2>
+                <h2 class="font-serif-luxury text-3xl text-navy">Khách nói gì về loại phòng này</h2>
             </div>
 
             @if($reviewAverage !== null)
@@ -199,7 +183,7 @@
 
         @empty
 
-            <p class="text-muted">Phòng này chưa có đánh giá nào. Khách đã ở có thể đánh giá trong mục "Đặt phòng của tôi".</p>
+            <p class="text-muted">Loại phòng này chưa có đánh giá nào. Khách đã ở có thể đánh giá trong mục "Đặt phòng của tôi".</p>
 
         @endforelse
 

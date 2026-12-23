@@ -68,7 +68,7 @@ class PaymentController extends Controller
 
         $payment->update([
             'proof_image' => $path,
-            'payment_method' => $paymentMethod->type,
+            'payment_method' => $paymentMethod->paymentColumnValue(),
             'status' => $isCash ? PaymentStatus::PendingCash->value : PaymentStatus::Pending->value,
         ]);
 

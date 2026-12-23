@@ -209,19 +209,21 @@ class AuditFixesTest extends TestCase
         $this->assertNull($room->fresh()->unavailableReason(today()->addDay()->toDateString(), today()->addDays(3)->toDateString()));
     }
 
-    public function test_bug08_room_capacity_cannot_drop_below_active_booking(): void
+    public function test_bug08_room_type_capacity_cannot_drop_below_active_booking(): void
     {
+        // Sức chứa nay thuộc loại phòng (giai đoạn 1), nên kiểm tra chuyển sang form sửa loại phòng.
         $host = User::factory()->create(['role' => 'host']);
         $room = Room::factory()->create(['capacity' => 4]);
+        $type = $room->roomType;
         $booking = Booking::factory()->create(['room_id' => $room->id, 'status' => 'confirmed', 'guest_count' => 4]);
-        $form = ['room_code' => $room->room_code, 'room_name' => $room->room_name, 'price' => 500000, 'status' => 'available'];
+        $form = ['name' => $type->name, 'price' => 500000, 'is_active' => '1'];
 
-        $this->actingAs($host)->put(route('host.rooms.update', $room), $form + ['capacity' => 2])
+        $this->actingAs($host)->put(route('host.room-types.update', $type), $form + ['capacity' => 2])
             ->assertSessionHasErrors(['capacity' => 'Không thể giảm sức chứa xuống 2 khách: đặt phòng '.$booking->booking_code
-                .' ('.$booking->check_in_date->format('d/m/Y').') có 4 khách. Vui lòng đổi phòng cho đặt phòng đó trước.']);
-        $this->assertSame(4, $room->fresh()->capacity);
+                .' ('.$booking->check_in_date->format('d/m/Y').') có 4 khách.']);
+        $this->assertSame(4, $type->fresh()->capacity);
 
-        $this->put(route('host.rooms.update', $room), $form + ['capacity' => 5])->assertSessionHasNoErrors();
+        $this->put(route('host.room-types.update', $type), $form + ['capacity' => 5])->assertSessionHasNoErrors();
         $this->assertSame(5, $room->fresh()->capacity);
     }
 
@@ -287,20 +289,16 @@ class AuditFixesTest extends TestCase
         $this->assertTrue(collect($messages)->contains(fn ($m) => str_contains($m, $overdue->booking_code.' ở quá hạn trả phòng')));
     }
 
-    public function test_ux11_confirming_online_booking_assigns_the_chosen_room(): void
+    public function test_ux11_online_booking_is_not_assigned_until_receptionist_picks_a_room(): void
     {
-        $staff = User::factory()->create(['role' => 'receptionist']);
+        // Nhận xét 6: khách chỉ chọn loại phòng, nên đơn online chưa có phòng cho tới khi lễ tân xếp phòng.
         $booking = Booking::factory()->create([
-            'status' => 'pending', 'check_in_date' => today()->toDateString(), 'check_out_date' => today()->addDay()->toDateString(),
+            'room_id' => null, 'status' => 'confirmed',
+            'check_in_date' => today()->toDateString(), 'check_out_date' => today()->addDay()->toDateString(),
         ]);
 
-        $this->actingAs($staff)->post(route('host.bookings.confirm', $booking))->assertSessionHas('success');
-
-        $booking->refresh();
-        $this->assertNotNull($booking->assigned_at);
-        $this->assertSame($staff->id, $booking->assigned_by_user_id);
-        $this->assertDatabaseHas('room_assignments', ['booking_id' => $booking->id, 'room_id' => $booking->room_id, 'from_room_id' => null]);
-        $this->assertSame(['payment'], array_column($booking->checkInProblems(), 0));
+        $this->assertNull($booking->assigned_at);
+        $this->assertContains('assignment', array_column($booking->checkInProblems(), 0));
     }
 
     public function test_bug14_proof_approval_requires_full_deposit(): void

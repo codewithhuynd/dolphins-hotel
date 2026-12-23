@@ -12,6 +12,7 @@ use App\Http\Requests\StoreWalkInBookingRequest;
 use App\Models\Booking;
 use App\Models\Payment;
 use App\Models\Room;
+use App\Models\RoomType;
 use App\Models\User;
 use App\Services\BookingConfirmationMailer;
 use App\Services\BookingPlacementService;
@@ -27,7 +28,7 @@ class WalkInBookingController extends Controller
 {
     public function create(Request $request)
     {
-        $maxCapacity = (int) Room::max('capacity');
+        $maxCapacity = (int) RoomType::active()->max('capacity');
         $searched = $request->filled('check_in') || $request->filled('check_out');
 
         if ($searched) {
@@ -56,12 +57,16 @@ class WalkInBookingController extends Controller
         $checkOut = $searched ? $request->query('check_out') : null;
         $guests = $searched ? (int) $request->query('guests') : null;
 
-        $rooms = $searched
-            ? Room::query()
-                ->availableBetween($checkIn, $checkOut)
-                ->where('capacity', '>=', $guests)
-                ->orderBy('price')
-                ->get()
+        // Loại phòng còn chỗ + danh sách phòng trống cụ thể (mã, tầng, ghi chú) của từng loại.
+        $roomTypes = $searched
+            ? RoomType::query()->active()->where('capacity', '>=', $guests)->orderBy('price')->get()
+                ->map(fn (RoomType $type) => [
+                    'type' => $type,
+                    'available' => $type->availableCount($checkIn, $checkOut),
+                    'rooms' => $type->freeRooms($checkIn, $checkOut),
+                ])
+                ->filter(fn (array $item) => $item['available'] > 0 && $item['rooms']->isNotEmpty())
+                ->values()
             : collect();
 
         $nights = $searched ? (int) Carbon::parse($checkIn)->diffInDays(Carbon::parse($checkOut)) : 0;
@@ -72,7 +77,7 @@ class WalkInBookingController extends Controller
             'checkOut' => $checkOut,
             'guests' => $guests,
             'nights' => $nights,
-            'rooms' => $rooms,
+            'roomTypes' => $roomTypes,
             'maxCapacity' => $maxCapacity,
             'depositPercent' => (float) getSetting('deposit_percent', 30),
         ]);
@@ -81,7 +86,7 @@ class WalkInBookingController extends Controller
     public function store(StoreWalkInBookingRequest $request, BookingPlacementService $placement, BookingConfirmationMailer $mailer)
     {
         $validated = $request->validated();
-        $room = Room::findOrFail($validated['room_id']);
+        $room = Room::with('roomType')->findOrFail($validated['room_id']);
 
         $backToForm = redirect()->route('host.bookings.create', [
             'check_in' => $validated['check_in_date'],
@@ -93,7 +98,8 @@ class WalkInBookingController extends Controller
             return $backToForm->withInput();
         }
 
-        if ($reason = $room->unavailableReason($validated['check_in_date'], $validated['check_out_date'])) {
+        if ($reason = $room->roomType->unavailableReason($validated['check_in_date'], $validated['check_out_date'], (int) $validated['guest_count'])
+            ?? $room->unavailableReason($validated['check_in_date'], $validated['check_out_date'])) {
             return $backToForm->withInput()->withErrors(['room_id' => $reason]);
         }
 
@@ -112,7 +118,7 @@ class WalkInBookingController extends Controller
         $deadlineHours = (int) $validated['deposit_deadline_hours'];
 
         try {
-            $booking = $placement->place($room, $validated, [
+            $booking = $placement->placeInRoom($room, $validated, [
                 'user_id' => $customerAccount?->id,
                 'source' => Booking::SOURCE_WALK_IN,
                 'created_by_user_id' => Auth::id(),
@@ -128,7 +134,7 @@ class WalkInBookingController extends Controller
 
                 $booking->roomAssignments()->create([
                     'room_id' => $booking->room_id,
-                    'note' => 'Phân phòng khi tiếp nhận đặt phòng tại quầy.',
+                    'note' => 'Xếp phòng khi tiếp nhận đặt phòng tại quầy.',
                     'assigned_by_user_id' => Auth::id(),
                     'assigned_at' => $booking->assigned_at,
                 ]);
