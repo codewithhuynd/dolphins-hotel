@@ -182,6 +182,25 @@
                 <h2>Thiết lập Hero</h2>
 
                 <div class="form-grid">
+                    <div class="form-group full-width">
+                        <label>Tên khách sạn</label>
+                        <input type="text" name="hotel_name" maxlength="150" value="{{ old('hotel_name', $setting->hotel_name ?? 'Dolphins Hotel') }}">
+                        <small style="color:#5A626E">Hiển thị trên email, phiếu thanh toán và phiếu đổi phòng.</small>
+                        @error('hotel_name') <p class="error-message">{{ $message }}</p> @enderror
+                    </div>
+
+                    <div class="form-group">
+                        <label>Giờ nhận phòng</label>
+                        <input type="time" name="check_in_time" value="{{ old('check_in_time', $setting->checkInTimeLabel()) }}">
+                        @error('check_in_time') <p class="error-message">{{ $message }}</p> @enderror
+                    </div>
+
+                    <div class="form-group">
+                        <label>Giờ trả phòng</label>
+                        <input type="time" name="check_out_time" value="{{ old('check_out_time', $setting->checkOutTimeLabel()) }}">
+                        @error('check_out_time') <p class="error-message">{{ $message }}</p> @enderror
+                    </div>
+
                     <div class="form-group">
                         <label>Tỷ lệ đặt cọc (%)</label>
                         <input type="number" name="deposit_percent" min="1" max="99" value="{{ old('deposit_percent', $setting->deposit_percent ?? 30) }}" required>

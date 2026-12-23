@@ -236,7 +236,7 @@
         <div class="alert-success">
             {{ session('success') }}
             @if(session('invoice_url'))
-                <a href="{{ session('invoice_url') }}" target="_blank" style="margin-left:6px;font-weight:700;">In hóa đơn</a>
+                <a href="{{ session('invoice_url') }}" target="_blank" style="margin-left:6px;font-weight:700;">In phiếu thanh toán</a>
             @endif
         </div>
     @endif

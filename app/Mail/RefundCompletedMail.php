@@ -15,7 +15,7 @@ class RefundCompletedMail extends Mailable
     public function envelope(): Envelope
     {
         return new Envelope(
-            subject: 'Xác nhận hoàn tiền - '.config('app.name'),
+            subject: 'Xác nhận hoàn tiền - '.\App\Models\HotelSetting::current()->displayName(),
         );
     }
 
@@ -39,7 +39,7 @@ class RefundCompletedMail extends Mailable
                 'transactionCode' => $this->refund->reference_code ?? $this->refund->refund_code,
                 'completedAt' => $this->refund->refunded_at->format('d/m/Y H:i'),
                 'remainingRefund' => $this->cancellation->remainingRefund() > 0 ? $money($this->cancellation->remainingRefund()) : null,
-                'hotelName' => config('app.name', 'Dolphins Hotel'),
+                'hotelName' => \App\Models\HotelSetting::current()->displayName(),
             ],
         );
     }

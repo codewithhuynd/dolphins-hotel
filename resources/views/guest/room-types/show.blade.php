@@ -73,7 +73,7 @@
                 </div>
                 <div class="info-box">
                     <div class="info-label">Nhận phòng / Trả phòng</div>
-                    <div class="info-value">Từ {{ getSetting('check_in_time', '14:00') }} · Trước {{ getSetting('check_out_time', '12:00') }}</div>
+                    <div class="info-value">Từ {{ \App\Models\HotelSetting::current()->checkInTimeLabel() }} · Trước {{ \App\Models\HotelSetting::current()->checkOutTimeLabel() }}</div>
                 </div>
                 <div class="info-box">
                     <div class="info-label">Tình trạng</div>

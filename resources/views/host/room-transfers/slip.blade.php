@@ -36,7 +36,7 @@
 <div class="page">
     <header>
         <h1>PHIẾU ĐỔI PHÒNG</h1>
-        <div class="muted">{{ config('app.name') }} · Mã đặt phòng {{ $booking->booking_code }}</div>
+        <div class="muted">{{ \App\Models\HotelSetting::current()->displayName() }} · Mã đặt phòng {{ $booking->booking_code }}</div>
     </header>
 
     <div class="row"><span>Khách</span><strong>{{ $booking->customerName() }} · {{ $booking->contact_phone }}</strong></div>

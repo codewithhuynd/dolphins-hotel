@@ -42,7 +42,9 @@ class BookingConfirmedMail extends Mailable
                 'remainingAmount' => number_format($this->booking->remainingToPay(), 0, ',', '.').' VND',
                 'lookupUrl' => route('booking-lookup.show', ['code' => $this->booking->booking_code]),
                 'paymentUrl' => $this->booking->user_id ? route('guest.bookings.show', $this->booking) : null,
-                'hotelName' => config('app.name', 'Dolphins Hotel'),
+                'hotelName' => \App\Models\HotelSetting::current()->displayName(),
+                'checkInTime' => \App\Models\HotelSetting::current()->checkInTimeLabel(),
+                'checkOutTime' => \App\Models\HotelSetting::current()->checkOutTimeLabel(),
             ],
         );
     }

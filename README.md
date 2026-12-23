@@ -9,9 +9,15 @@
    - Thanh toán thành công → đơn **tự động "Đã xác nhận"**, khách nhận email, lễ tân nhận thông báo "đơn mới cần xếp phòng".
    - Thanh toán thất bại → đơn vẫn chờ cọc, khách bấm "Thanh toán lại" khi còn hạn.
    - Quá hạn chưa thanh toán → hệ thống tự hủy đơn và trả chỗ cho người khác. Nếu tiền về sau khi đơn đã hủy, giao dịch vẫn được ghi nhận và đơn được đánh dấu cần hoàn toàn bộ.
-3. **Lễ tân xếp phòng** cụ thể cho đơn đã xác nhận (chỉ phòng cùng loại, không bảo trì, không trùng lịch).
-4. **Check-in** (nhập thông tin khách lưu trú) → **đổi phòng** khi cần → **check-out** (thu đủ tiền, in phiếu thanh toán) → đơn *Hoàn tất*.
-5. **Đặt tại quầy:** lễ tân chọn loại phòng và phòng trống cụ thể; khách nộp cọc tại quầy ngay hoặc trong hạn 24/48/72/168 giờ.
+3. **Lễ tân xếp phòng** cụ thể cho đơn đã xác nhận (QĐ10): chỉ phòng cùng loại khách đặt, không bảo trì, không trùng lịch với đơn đã xếp; phòng *Đang dọn* vẫn xếp được, phòng *Có khách* chỉ xếp khi khách hiện tại trả phòng trước ngày nhận. Màn hình xếp phòng hiện tầng, ghi chú, khách trước / khách sau và kết luận từng phòng; khi loại phòng còn chỗ nhưng không phòng nào trống liền mạch, hệ thống gợi ý **dồn phòng** (bấm "Áp dụng"). Xếp lại phòng trước ngày nhận bắt buộc nhập lý do. Ô **Việc cần làm** trên danh sách đặt phòng gom: đơn chưa xếp phòng, khách đến / đi hôm nay, khách ở quá hạn.
+4. **Check-in**: đơn phải đã xếp phòng, phòng sẵn sàng, đã đủ cọc; khai báo lưu trú **đủ số khách** của đơn (dòng đầu là người đặt).
+5. **Đổi phòng** (khách đang lưu trú): chọn nguyên nhân *Lỗi khách sạn* (giữ nguyên giá) hoặc *Khách yêu cầu* (đổi sang loại khác thì cộng/trừ chênh lệch = số đêm còn lại × (giá loại mới − giá đã chốt)), nhập lý do, chọn trạng thái phòng cũ (Bảo trì / Đang dọn); có phiếu đổi phòng để in.
+6. **Check-out**: thu đủ tiền, in **phiếu thanh toán** (không phải hóa đơn GTGT). Trả phòng sớm: ngày trả được cắt về hôm nay, lưu ngày trả ban đầu, **không giảm tiền phòng** (QĐ14). Đơn chuyển *Hoàn tất*.
+7. **Đặt tại quầy:** lễ tân chọn loại phòng và phòng trống cụ thể (đơn được xếp phòng ngay); khách nộp cọc tại quầy ngay hoặc trong hạn 24/48/72/168 giờ.
+
+Trùng lịch theo chuẩn nửa mở `[nhận phòng, trả phòng)`: đơn 10→15 và 15→18 không trùng; 10→15 và 13→18 trùng (xem `tests/Feature/Booking/OverlapExamplesTest.php`).
+
+Tên khách sạn, giờ nhận phòng (mặc định 14:00) và giờ trả phòng (12:00) chỉnh trong **Cài đặt khách sạn**; hiển thị trên trang loại phòng, email và phiếu thanh toán.
 
 Trạng thái đơn: *Chờ đặt cọc* → *Đã xác nhận* → *Đang lưu trú* → *Hoàn tất*, hoặc *Đã hủy*.
 
@@ -31,7 +37,7 @@ npm install
 npm run build
 ```
 
-Tạo database `hotel_booking`, cấu hình `DB_*` trong `.env`, rồi:
+Tạo database `hotel_booking`, cấu hình `DB_*` trong `.env` (`SESSION_DRIVER=file` mặc định, không cần bảng sessions), rồi:
 
 ```bash
 php artisan migrate:fresh --seed

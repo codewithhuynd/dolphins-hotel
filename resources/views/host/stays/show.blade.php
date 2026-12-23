@@ -36,7 +36,7 @@
         <div class="summary-row"><span>Người đặt</span><strong>{{ $booking->customerName() }} · {{ $booking->contact_phone }}</strong></div>
         <div class="summary-row"><span>Phòng</span><strong>{{ $booking->room ? $booking->room->room_code.' · '.$booking->room->room_name.' (tầng '.$booking->room->floor.', tối đa '.$booking->room->capacity.' khách)' : '—' }}</strong></div>
         <div class="summary-row"><span>Thời gian lưu trú</span><strong>{{ $booking->check_in_date->format('d/m/Y') }} - {{ $booking->check_out_date->format('d/m/Y') }} ({{ $booking->nights() }} đêm)</strong></div>
-        <div class="summary-row"><span>Dịch vụ phát sinh</span><strong>{{ number_format((float) $booking->extra_charges_total, 0, ',', '.') }} VND · <a href="{{ route('host.bookings.show', $booking) }}#charges">Thêm dịch vụ / hóa đơn</a></strong></div>
+        <div class="summary-row"><span>Dịch vụ phát sinh</span><strong>{{ number_format((float) $booking->extra_charges_total, 0, ',', '.') }} VND · <a href="{{ route('host.bookings.show', $booking) }}#charges">Thêm dịch vụ / phiếu thanh toán</a></strong></div>
         <div class="summary-row"><span>Check-in</span><strong>{{ $booking->checked_in_at?->format('d/m/Y H:i') ?? '—' }} · {{ $booking->checkedInBy?->full_name ?? '—' }}</strong></div>
         <div class="summary-row"><span>Trạng thái</span><strong>{{ $booking->displayStatusLabel() }}</strong></div>
     </div>

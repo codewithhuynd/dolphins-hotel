@@ -28,6 +28,9 @@ class HotelSettingController extends Controller
         }
 
         $validated = $request->validate([
+            'hotel_name' => ['nullable', 'string', 'max:150'],
+            'check_in_time' => ['nullable', 'date_format:H:i'],
+            'check_out_time' => ['nullable', 'date_format:H:i'],
             'deposit_percent' => ['required', 'numeric', 'between:1,99'],
             'hero_title' => ['required', 'string', 'max:255'],
             'hero_description' => ['required', 'string'],
@@ -46,7 +49,18 @@ class HotelSettingController extends Controller
                     $fail('Mã bản đồ không hợp lệ. Vui lòng dán mã nhúng (iframe) lấy từ Google Maps > Chia sẻ > Nhúng bản đồ.');
                 }
             }],
+        ], [
+            'check_in_time.date_format' => 'Giờ nhận phòng không hợp lệ (định dạng HH:MM).',
+            'check_out_time.date_format' => 'Giờ trả phòng không hợp lệ (định dạng HH:MM).',
+            'hotel_name.max' => 'Tên khách sạn không được vượt quá 150 ký tự.',
         ]);
+
+        // Không gửi thì giữ nguyên giá trị đang có.
+        foreach (['hotel_name', 'check_in_time', 'check_out_time'] as $key) {
+            if (blank($validated[$key] ?? null)) {
+                unset($validated[$key]);
+            }
+        }
 
         if ($request->hasFile('hero_image')) {
             if ($setting->hero_image) {
