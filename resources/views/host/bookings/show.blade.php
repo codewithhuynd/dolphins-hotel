@@ -326,7 +326,9 @@
                         <span style="color:#5A626E;font-weight:400;">({{ $booking->assigned_at->format('d/m/Y H:i') }} · {{ $booking->assignedBy?->full_name ?? '—' }})</span>
                     @endif
                     @if(! $booking->assignmentBlockReason())
-                        · <a href="{{ route('host.room-assignments.show', $booking) }}" style="color:#1C3557;">{{ $booking->assigned_at ? 'Đổi phòng' : 'Phân phòng' }}</a>
+                        · <a href="{{ route('host.room-assignments.show', $booking) }}" style="color:#1C3557;">{{ $booking->assigned_at ? 'Xếp lại phòng' : 'Xếp phòng' }}</a>
+                    @elseif($booking->status === 'checked_in')
+                        · <a href="{{ route('host.stays.transfer', $booking) }}" style="color:#1C3557;">Đổi phòng</a>
                     @endif
                 </div>
             </div>
@@ -432,6 +434,34 @@
             </div>
 
         </div>
+
+        @if($booking->roomAssignments->isNotEmpty())
+            <h3 style="margin:18px 0 8px;font-size:.85rem;letter-spacing:.05em;color:#5A626E;">Lịch sử xếp / đổi phòng</h3>
+            <div style="overflow-x:auto;">
+                <table style="width:100%;border-collapse:collapse;font-size:.9rem;">
+                    <thead>
+                        <tr style="text-align:left;color:#5A626E;"><th style="padding:6px;">Thời gian</th><th style="padding:6px;">Thao tác</th><th style="padding:6px;">Phòng</th><th style="padding:6px;">Lý do</th><th style="padding:6px;">Chênh lệch</th><th style="padding:6px;">Nhân viên</th><th></th></tr>
+                    </thead>
+                    <tbody>
+                        @foreach($booking->roomAssignments as $assignment)
+                            <tr style="border-top:1px solid #F3F1EA;">
+                                <td style="padding:6px;white-space:nowrap;">{{ $assignment->assigned_at->format('d/m/Y H:i') }}</td>
+                                <td style="padding:6px;">{{ $assignment->actionLabel() }}{{ $assignment->causeLabel() ? ' · '.$assignment->causeLabel() : '' }}</td>
+                                <td style="padding:6px;white-space:nowrap;">{{ $assignment->fromRoom ? $assignment->fromRoom->room_code.' → ' : '' }}<strong>{{ $assignment->room?->room_code }}</strong></td>
+                                <td style="padding:6px;">{{ $assignment->reason ?? $assignment->note ?? '—' }}</td>
+                                <td style="padding:6px;white-space:nowrap;">{{ (float) $assignment->price_difference == 0 ? '—' : ((float) $assignment->price_difference > 0 ? '+' : '−').number_format(abs((float) $assignment->price_difference), 0, ',', '.').' VND' }}</td>
+                                <td style="padding:6px;">{{ $assignment->assignedBy?->full_name ?? '—' }}</td>
+                                <td style="padding:6px;">
+                                    @if($assignment->action === 'transfer')
+                                        <a href="{{ route('host.room-transfers.slip', $assignment) }}" target="_blank" style="color:#1C3557;">In phiếu</a>
+                                    @endif
+                                </td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+        @endif
     </div>
 
     <div class="card">

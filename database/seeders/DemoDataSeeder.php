@@ -15,10 +15,12 @@ use App\Models\PaymentMethod;
 use App\Models\PaymentTransaction;
 use App\Models\Review;
 use App\Models\Room;
+use App\Models\RoomAssignment;
 use App\Models\RoomStatusLog;
 use App\Models\RoomType;
 use App\Models\Service;
 use App\Models\User;
+use App\Services\RoomTransferService;
 use App\Support\BookingQuote;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Carbon;
@@ -222,6 +224,14 @@ class DemoDataSeeder extends Seeder
             $this->checkedIn($booking, [['Trần Minh Anh', '000000000001'], ['Nguyễn Văn Khoa', '000000000003']]);
             $booking->charges()->create(['description' => 'Minibar', 'quantity' => 2, 'unit_price' => 35000, 'amount' => 70000, 'created_by_user_id' => $this->staff?->id]);
             $booking->refreshChargesTotal();
+
+            // Đổi phòng do lỗi khách sạn (UC12): giữ nguyên giá, phòng cũ chuyển sang "Đang dọn".
+            $transfers = app(RoomTransferService::class);
+            $target = $this->staff ? $transfers->candidates($booking->fresh())->first(fn (array $candidate) => $candidate['problem'] === null && $candidate['same_type']) : null;
+
+            if ($target) {
+                $transfers->transfer($booking->fresh(), $target['room'], RoomAssignment::CAUSE_HOTEL_FAULT, 'Vòi sen phòng cũ bị rò nước.', RoomStatus::Cleaning->value, $this->staff);
+            }
         }
 
         if ($booking = $this->createBooking($this->freeRoom(3, -2, 0, true), null, today()->subDays(2), today(), BookingStatus::CheckedIn, [...$this->walkIn('Bùi Đức Thắng', '0900000013'), 'guest_count' => 1])) {

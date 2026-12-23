@@ -50,6 +50,8 @@ class DemoDataSeederTest extends TestCase
         $this->assertTrue(Booking::where('status', 'confirmed')->whereNull('room_id')->exists(), 'Cần có đơn đã xác nhận nhưng chưa xếp phòng.');
         $this->assertTrue(Booking::where('status', 'cancelled')->whereHas('cancellation', fn ($query) => $query->where('cancelled_by_type', 'system'))->exists());
         $this->assertTrue(Booking::where('status', 'checked_in')->get()->every(fn (Booking $booking) => $booking->stayGuests()->count() === $booking->guest_count));
+        // Giai đoạn 4: có một đơn đang lưu trú đã được đổi phòng (UC12) để minh họa lịch sử và phiếu đổi phòng.
+        $this->assertTrue(\App\Models\RoomAssignment::where('action', 'transfer')->whereHas('booking', fn ($query) => $query->where('status', 'checked_in'))->exists());
         $this->assertTrue(Booking::where('status', 'completed')->get()->every(fn (Booking $booking) => $booking->remainingToPay() <= 0));
 
         $this->assertTrue($guest->bookings()->exists());

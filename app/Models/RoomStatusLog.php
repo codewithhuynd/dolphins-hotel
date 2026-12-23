@@ -15,6 +15,8 @@ class RoomStatusLog extends Model
 
     public const SOURCE_ROOM_EDIT = 'room_edit';
 
+    public const SOURCE_TRANSFER = 'transfer';
+
     protected $fillable = [
         'room_id',
         'from_status',
@@ -51,6 +53,7 @@ class RoomStatusLog extends Model
             self::SOURCE_CHECK_IN => 'Khách nhận phòng',
             self::SOURCE_CHECK_OUT => 'Khách trả phòng',
             self::SOURCE_ROOM_EDIT => 'Sửa thông tin phòng',
+            self::SOURCE_TRANSFER => 'Đổi phòng',
             default => 'Cập nhật thủ công',
         };
     }

@@ -18,9 +18,20 @@
     @if (session('error'))
         <div class="alert alert-error">{{ session('error') }}</div>
     @endif
+    @if (session('warning'))
+        <div class="alert alert-warning">{{ session('warning') }}</div>
+    @endif
+    @if (session('transfer_slip'))
+        <div class="alert alert-info"><a href="{{ session('transfer_slip') }}" target="_blank" style="color:#1C3557;font-weight:700;"><i class="fa-solid fa-print"></i> In phiếu đổi phòng</a></div>
+    @endif
 
     <div class="card">
-        <h2>Đặt phòng &amp; phòng đang ở</h2>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;">
+            <h2 style="margin:0;">Đặt phòng &amp; phòng đang ở</h2>
+            @if ($booking->status === 'checked_in')
+                <a href="{{ route('host.stays.transfer', $booking) }}" class="btn btn-primary"><i class="fa-solid fa-right-left"></i> Đổi phòng</a>
+            @endif
+        </div>
         <div class="summary-row"><span>Mã đặt phòng</span><strong>{{ $booking->booking_code }}</strong></div>
         <div class="summary-row"><span>Người đặt</span><strong>{{ $booking->customerName() }} · {{ $booking->contact_phone }}</strong></div>
         <div class="summary-row"><span>Phòng</span><strong>{{ $booking->room ? $booking->room->room_code.' · '.$booking->room->room_name.' (tầng '.$booking->room->floor.', tối đa '.$booking->room->capacity.' khách)' : '—' }}</strong></div>

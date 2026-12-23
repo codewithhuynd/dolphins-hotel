@@ -145,6 +145,7 @@ class BookingController extends Controller
                 'transactions.recordedBy',
                 'cancellation.cancelledBy',
                 'charges.createdBy',
+                'roomAssignments' => fn ($query) => $query->with(['room', 'fromRoom', 'assignedBy']),
             ]);
 
             $liveVersion = $booking->liveVersion();

@@ -26,6 +26,7 @@ use App\Http\Controllers\Host\PaymentRecordController;
 use App\Http\Controllers\Host\RefundController;
 use App\Http\Controllers\Host\ReviewController as HostReviewController;
 use App\Http\Controllers\Host\RoomAssignmentController;
+use App\Http\Controllers\Host\RoomTransferController;
 use App\Http\Controllers\Host\RoomController;
 use App\Http\Controllers\Host\RoomStatusController;
 use App\Http\Controllers\Host\RoomTypeController;
@@ -240,6 +241,17 @@ Route::middleware('auth')->group(function () {
                 Route::put('/stays/{booking}', [StayController::class, 'update'])
                     ->name('stays.update')
                     ->missing(fn () => redirect()->route('host.stays.index')->with('error', 'Không tìm thấy thông tin lưu trú.'));
+
+                Route::get('/stays/{booking}/transfer', [RoomTransferController::class, 'create'])
+                    ->name('stays.transfer')
+                    ->missing(fn () => redirect()->route('host.stays.index')->with('error', 'Không tìm thấy thông tin lưu trú.'));
+
+                Route::post('/stays/{booking}/transfer', [RoomTransferController::class, 'store'])
+                    ->name('stays.transfer.store')
+                    ->missing(fn () => redirect()->route('host.stays.index')->with('error', 'Không tìm thấy thông tin lưu trú.'));
+
+                Route::get('/room-transfers/{assignment}/slip', [RoomTransferController::class, 'slip'])
+                    ->name('room-transfers.slip');
 
                 Route::get('/room-assignments', [RoomAssignmentController::class, 'index'])->name('room-assignments.index');
 

@@ -50,6 +50,9 @@
                         </td>
                         <td style="text-align:right;">
                             <a href="{{ route('host.stays.show', $booking) }}" class="btn btn-primary" style="padding:7px 12px;font-size:.85rem;">Xem</a>
+                            @if ($booking->status === 'checked_in')
+                                <a href="{{ route('host.stays.transfer', $booking) }}" class="btn btn-light" style="padding:7px 12px;font-size:.85rem;">Đổi phòng</a>
+                            @endif
                         </td>
                     </tr>
                 @empty
