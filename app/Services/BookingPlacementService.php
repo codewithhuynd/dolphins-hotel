@@ -11,10 +11,6 @@ use Illuminate\Support\Facades\DB;
 
 class BookingPlacementService
 {
-    /**
-     * Tạo đơn theo LOẠI PHÒNG (chưa xếp phòng cụ thể). Khóa dòng room_types để hai yêu cầu
-     * đặt chỗ cuối cùng cùng lúc không thể cùng thành công.
-     */
     public function placeForType(RoomType $roomType, array $data, array $attributes = [], ?callable $afterCreate = null): Booking
     {
         return DB::transaction(function () use ($roomType, $data, $attributes, $afterCreate) {
@@ -28,9 +24,6 @@ class BookingPlacementService
         });
     }
 
-    /**
-     * Tạo đơn đã xếp sẵn một phòng cụ thể (đặt tại quầy).
-     */
     public function placeInRoom(Room $room, array $data, array $attributes = [], ?callable $afterCreate = null): Booking
     {
         return DB::transaction(function () use ($room, $data, $attributes, $afterCreate) {

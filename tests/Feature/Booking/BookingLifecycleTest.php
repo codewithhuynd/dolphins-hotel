@@ -15,10 +15,6 @@ class BookingLifecycleTest extends TestCase
     use InteractsWithVnpay;
     use RefreshDatabase;
 
-    /**
-     * Luồng mới: không còn bước nhân viên xác nhận. Khách thanh toán cọc qua VNPay -> đơn tự "Đã xác nhận"
-     * -> lễ tân xếp phòng -> check-in -> thu nốt tiền -> check-out (hoàn tất, không còn trạng thái "Đã check-out").
-     */
     public function test_vnpay_deposit_confirms_then_staff_checks_in_and_out(): void
     {
         $host = User::factory()->create(['role' => 'host']);
@@ -34,7 +30,6 @@ class BookingLifecycleTest extends TestCase
         $this->assertSame('confirmed', $booking->status);
         $this->assertSame('paid', $booking->depositPayment->status);
 
-        // Khách chỉ đặt loại phòng: lễ tân phải xếp phòng trước khi check-in.
         $this->assertNull($booking->assigned_at);
         $booking->update(['room_id' => $room->id, 'assigned_at' => now()]);
         $this->actingAs($host)->post(route('host.check-in.store', $booking), $this->checkInData($booking))->assertSessionHas('success');

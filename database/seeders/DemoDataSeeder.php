@@ -185,17 +185,14 @@ class DemoDataSeeder extends Seeder
             ->whereNull('locked_at')->where('email', 'not like', '%@example.com')->oldest('id')->first() ?? $guests[0];
         $holdMinutes = (int) config('hotel.online_payment_hold_minutes', 15);
 
-        // Chờ đặt cọc (online): đang giữ chỗ, chưa xếp phòng, còn thời gian thanh toán VNPay.
         if ($booking = $this->createBooking($this->freeType(2, 6, 8), $mainGuest, today()->addDays(6), today()->addDays(8), BookingStatus::AwaitingDeposit, ['booked_at' => now()->subMinutes(3), 'note' => 'Cho mình phòng tầng cao nếu được.'])) {
             $this->unpaidDeposit($booking, now()->addMinutes($holdMinutes - 3), $booking->booking_code.'-1');
         }
 
-        // Chờ đặt cọc (tại quầy): đã xếp phòng, khách hẹn nộp cọc trong 24 giờ.
         if ($booking = $this->createBooking($this->freeRoom(3, 12, 14), null, today()->addDays(12), today()->addDays(14), BookingStatus::AwaitingDeposit, [...$this->walkIn('Ngô Thanh Tâm', '0900000014'), 'booked_at' => now()->subHour()])) {
             $this->unpaidDeposit($booking, now()->addHours(23));
         }
 
-        // Đã xác nhận (online, đã cọc VNPay) nhưng CHƯA xếp phòng: nhận phòng hôm nay và vài ngày tới.
         if ($booking = $this->createBooking($this->freeType(2, 0, 2), $guests[1], today(), today()->addDays(2), BookingStatus::Confirmed, ['booked_at' => now()->subDays(3)])) {
             $this->vnpayDeposit($booking, $booking->booked_at->copy()->addMinutes(5));
         }
@@ -208,24 +205,20 @@ class DemoDataSeeder extends Seeder
             $this->vnpayDeposit($booking, $booking->booked_at->copy()->addMinutes(7));
         }
 
-        // Đã xác nhận + đã xếp phòng: sẵn sàng check-in hôm nay (đặt tại quầy, cọc tiền mặt).
         if ($booking = $this->createBooking($this->freeRoom(2, 0, 2, true), null, today(), today()->addDays(2), BookingStatus::Confirmed, $this->walkIn('Đỗ Hoàng Nam', '0900000011'))) {
             $this->counterDeposit($booking, now()->subDay());
         }
 
-        // Đã xác nhận (online) + đã xếp phòng, nhận phòng ngày mai.
         if ($booking = $this->createBooking($this->freeRoom(2, 1, 3), $guests[0], today()->addDay(), today()->addDays(3), BookingStatus::Confirmed, ['booked_at' => now()->subDays(4)])) {
             $this->vnpayDeposit($booking, $booking->booked_at->copy()->addMinutes(3));
         }
 
-        // Đang lưu trú.
         if ($booking = $this->createBooking($this->freeRoom(4, -1, 2, true), $guests[0], today()->subDay(), today()->addDays(2), BookingStatus::CheckedIn, ['guest_count' => 2])) {
             $this->vnpayDeposit($booking, $booking->booked_at->copy()->addMinutes(8));
             $this->checkedIn($booking, [['Trần Minh Anh', '000000000001'], ['Nguyễn Văn Khoa', '000000000003']]);
             $booking->charges()->create(['description' => 'Minibar', 'quantity' => 2, 'unit_price' => 35000, 'amount' => 70000, 'created_by_user_id' => $this->staff?->id]);
             $booking->refreshChargesTotal();
 
-            // Đổi phòng do lỗi khách sạn (UC12): giữ nguyên giá, phòng cũ chuyển sang "Đang dọn".
             $transfers = app(RoomTransferService::class);
             $target = $this->staff ? $transfers->candidates($booking->fresh())->first(fn (array $candidate) => $candidate['problem'] === null && $candidate['same_type']) : null;
 
@@ -240,7 +233,6 @@ class DemoDataSeeder extends Seeder
             $this->checkedIn($booking, [['Bùi Đức Thắng', '000000000002']]);
         }
 
-        // Đã hủy: khách sạn hủy (hoàn toàn bộ), khách hủy muộn (mất cọc), hệ thống hủy do quá hạn thanh toán VNPay.
         if ($booking = $this->createBooking($this->freeType(4, 10, 12), $guests[1], today()->addDays(10), today()->addDays(12), BookingStatus::Cancelled)) {
             $this->vnpayDeposit($booking, $booking->booked_at->copy()->addMinutes(5));
             $this->cancelled($booking, BookingCancellation::BY_HOST, 'Phòng cần sửa chữa đột xuất.', (float) $booking->deposit_amount, 0);
@@ -267,7 +259,6 @@ class DemoDataSeeder extends Seeder
             ->first();
     }
 
-    /** Loại phòng còn chỗ (đơn online chưa xếp phòng chỉ giữ chỗ theo loại). */
     private function freeType(int $capacity, int $from, int $to): ?RoomType
     {
         return RoomType::active()->where('capacity', '>=', $capacity)->orderBy('capacity')->orderBy('id')->get()
@@ -311,7 +302,6 @@ class DemoDataSeeder extends Seeder
             'deposit_amount' => $quote->depositAmount,
             'status' => $status->value,
             'booked_at' => $bookedAt,
-            // Online: tự xác nhận khi VNPay báo thanh toán thành công (không có nhân viên xác nhận).
             'confirmed_at' => $confirmed ? $bookedAt->copy()->addMinutes(5) : ($walkIn ? $bookedAt : null),
             'confirmed_by_user_id' => $walkIn ? $this->staff?->id : null,
         ], $attributes, [
@@ -356,7 +346,6 @@ class DemoDataSeeder extends Seeder
         ]);
     }
 
-    /** Cọc đã thanh toán qua VNPay (giao dịch mô phỏng sandbox, không phải tiền thật). */
     private function vnpayDeposit(Booking $booking, Carbon $paidAt): void
     {
         $txnRef = $booking->booking_code.'-1';
@@ -417,7 +406,6 @@ class DemoDataSeeder extends Seeder
         ]);
     }
 
-    /** @param array<int, array{0: string, 1: string}> $guests [họ tên, số giấy tờ], người đầu là người đặt */
     private function checkedIn(Booking $booking, array $guests): void
     {
         $booking->update([

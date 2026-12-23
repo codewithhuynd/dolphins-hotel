@@ -80,7 +80,6 @@ class ReviewTest extends TestCase
         Review::create(['booking_id' => $visible->id, 'user_id' => $visible->user_id, 'room_id' => $room->id, 'room_type_id' => $room->room_type_id, 'rating' => 4, 'comment' => 'Nhận xét hiển thị']);
         Review::create(['booking_id' => $hidden->id, 'user_id' => $hidden->user_id, 'room_id' => $room->id, 'room_type_id' => $room->room_type_id, 'rating' => 1, 'comment' => 'Nhận xét bị ẩn', 'is_hidden' => true]);
 
-        // Đánh giá hiển thị theo loại phòng; đường dẫn cũ /rooms/{room} chuyển hướng sang trang loại phòng.
         $this->get(route('rooms.show', $room))->assertRedirect(route('room-types.show', $room->room_type_id));
 
         $this->get(route('room-types.show', $room->roomType))

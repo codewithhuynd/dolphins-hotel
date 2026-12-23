@@ -18,9 +18,6 @@ use Illuminate\Support\Facades\Mail;
 use Tests\Concerns\InteractsWithVnpay;
 use Tests\TestCase;
 
-/**
- * Đặt phòng online = thanh toán cọc qua VNPay, thanh toán thành công thì đơn tự xác nhận.
- */
 class VnpayDepositTest extends TestCase
 {
     use InteractsWithVnpay;

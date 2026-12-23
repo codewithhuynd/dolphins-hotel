@@ -76,9 +76,6 @@ class Room extends Model
         return $this->belongsTo(RoomType::class);
     }
 
-    /**
-     * Tên, giá và sức chứa của phòng lấy từ loại phòng (các cột cũ rooms.room_name/price/capacity không còn dùng).
-     */
     protected function roomName(): Attribute
     {
         return Attribute::get(fn () => $this->roomType?->name ?? '—');
@@ -176,7 +173,6 @@ class Room extends Model
         return $this->bookings()->where('status', BookingStatus::CheckedIn->value)->latest('check_in_date')->first();
     }
 
-    /** Đơn gần nhất trả phòng này vào hoặc trước ngày $date (khách trước). */
     public function previousBookingBefore(string $date, ?int $ignoreBookingId = null): ?Booking
     {
         return $this->bookings()
@@ -187,7 +183,6 @@ class Room extends Model
             ->first();
     }
 
-    /** Đơn sớm nhất nhận phòng này vào hoặc sau ngày $date (khách sau). */
     public function nextBookingAfter(string $date, ?int $ignoreBookingId = null): ?Booking
     {
         return $this->bookings()

@@ -11,9 +11,6 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
-/**
- * Giai đoạn 6 - Trả phòng sớm (QĐ14), phiếu thanh toán và thông tin khách sạn.
- */
 class EarlyCheckoutAndHotelInfoTest extends TestCase
 {
     use RefreshDatabase;
@@ -30,7 +27,6 @@ class EarlyCheckoutAndHotelInfoTest extends TestCase
         $type = RoomType::factory()->create(['name' => 'Standard', 'price' => 500000]);
         $room = Room::factory()->ofType($type)->create(['room_code' => 'S101', 'status' => 'occupied']);
 
-        // Đặt 4 đêm (hôm kia → +2), khách trả phòng hôm nay.
         $this->booking = Booking::factory()->create([
             'booking_code' => 'BK-TRASOM01',
             'room_type_id' => $type->id,

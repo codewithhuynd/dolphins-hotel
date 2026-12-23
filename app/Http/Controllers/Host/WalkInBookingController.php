@@ -56,7 +56,6 @@ class WalkInBookingController extends Controller
         $checkOut = $searched ? $request->query('check_out') : null;
         $guests = $searched ? (int) $request->query('guests') : null;
 
-        // Loại phòng còn chỗ + danh sách phòng trống cụ thể (mã, tầng, ghi chú) của từng loại.
         $roomTypes = $searched
             ? RoomType::query()->active()->where('capacity', '>=', $guests)->orderBy('price')->get()
                 ->map(fn (RoomType $type) => [
@@ -195,7 +194,6 @@ class WalkInBookingController extends Controller
             return;
         }
 
-        // Khách nộp đủ cọc ngay tại quầy: ghi giao dịch tiền mặt rồi đánh dấu khoản cọc đã thanh toán.
         $payment->transactions()->create([
             'transaction_code' => PaymentTransaction::generateCode(),
             'booking_id' => $booking->id,

@@ -6,9 +6,6 @@ use App\Models\Room;
 use App\Models\RoomType;
 use Illuminate\Database\Seeder;
 
-/**
- * Khách sạn mẫu: 1 cơ sở, 4 tầng, 20 phòng, 4 loại phòng.
- */
 class RoomSeeder extends Seeder
 {
     public const TYPES = [

@@ -84,10 +84,6 @@ class AuditFixesTest extends TestCase
         $this->assertNull($booking->room->unavailableReason($booking->check_in_date->toDateString(), $booking->check_out_date->toDateString()));
     }
 
-    /**
-     * Trước đây khoản cọc đã gửi minh chứng chuyển khoản thì không tự hủy. Luồng mới không còn minh chứng:
-     * chưa nhận được tiền (VNPay/tại quầy) trước hạn thì đơn tự hủy.
-     */
     public function test_bug03_unpaid_deposit_past_deadline_is_auto_cancelled(): void
     {
         $booking = Booking::factory()->create(['status' => 'awaiting_deposit']);
@@ -138,7 +134,6 @@ class AuditFixesTest extends TestCase
         $this->assertSame(700000.0, (float) $cancellation->refund_amount);
     }
 
-    /** "Chờ xác nhận" đã bỏ: đơn giữ chỗ quá hạn thanh toán cọc là trường hợp hệ thống tự hủy thay thế. */
     public function test_expired_hold_gets_system_cancellation_record(): void
     {
         $booking = Booking::factory()->create(['status' => 'awaiting_deposit', 'booked_at' => now()->subMinutes(20)]);
@@ -217,7 +212,6 @@ class AuditFixesTest extends TestCase
 
     public function test_bug08_room_type_capacity_cannot_drop_below_active_booking(): void
     {
-        // Sức chứa nay thuộc loại phòng (giai đoạn 1), nên kiểm tra chuyển sang form sửa loại phòng.
         $host = User::factory()->create(['role' => 'host']);
         $room = Room::factory()->create(['capacity' => 4]);
         $type = $room->roomType;
@@ -260,7 +254,6 @@ class AuditFixesTest extends TestCase
             'status' => 'checked_in', 'room_id' => Room::factory()->create(['status' => 'occupied']),
             'check_in_date' => today()->subDays(3)->toDateString(), 'check_out_date' => today()->subDay()->toDateString(),
         ]);
-        // Mục "Minh chứng cọc chưa được duyệt" đã bỏ cùng luồng duyệt minh chứng.
         $this->actingAs($staff)->get(route('host.bookings.index'))
             ->assertSee('Khách ở quá hạn trả phòng')
             ->assertSee($overdue->booking_code)
@@ -292,7 +285,6 @@ class AuditFixesTest extends TestCase
 
     public function test_ux11_online_booking_is_not_assigned_until_receptionist_picks_a_room(): void
     {
-        // Nhận xét 6: khách chỉ chọn loại phòng, nên đơn online chưa có phòng cho tới khi lễ tân xếp phòng.
         $booking = Booking::factory()->create([
             'room_id' => null, 'status' => 'confirmed',
             'check_in_date' => today()->toDateString(), 'check_out_date' => today()->addDay()->toDateString(),
@@ -302,7 +294,6 @@ class AuditFixesTest extends TestCase
         $this->assertContains('assignment', array_column($booking->checkInProblems(), 0));
     }
 
-    /** Thay cho "duyệt minh chứng phải đủ cọc": lễ tân thu cọc tại quầy, chỉ thu đủ tiền cọc đơn mới chuyển "Đã xác nhận". */
     public function test_bug14_counter_deposit_confirms_only_when_full(): void
     {
         $staff = User::factory()->create(['role' => 'receptionist']);
@@ -331,7 +322,6 @@ class AuditFixesTest extends TestCase
     {
         Storage::fake('public');
         Storage::fake('local');
-        // Ảnh minh chứng thanh toán của khách đã bỏ; còn ảnh minh chứng hoàn tiền của khách sạn.
         Storage::disk('public')->put('refund_proofs/old.jpg', 'image-bytes');
 
         $guest = User::factory()->create();

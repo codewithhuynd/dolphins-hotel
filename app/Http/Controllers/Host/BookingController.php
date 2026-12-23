@@ -18,7 +18,6 @@ use Illuminate\Validation\Rule;
 
 class BookingController extends Controller
 {
-    /** Ô "Việc cần làm" trên danh sách đặt phòng: mỗi mục là một bộ lọc bấm được. */
     private const TASKS = [
         'unassigned' => 'Đơn chưa xếp phòng',
         'arrivals' => 'Khách đến hôm nay',

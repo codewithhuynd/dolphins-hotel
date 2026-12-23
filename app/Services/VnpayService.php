@@ -13,14 +13,6 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
-/**
- * Tích hợp cổng VNPay (API v2.1.0) cho khoản cọc đặt phòng online.
- *
- * - createPaymentUrl(): tạo URL chuyển khách sang VNPay, mỗi lần gọi sinh một vnp_TxnRef mới.
- * - verify(): kiểm tra chữ ký vnp_SecureHash (HMAC-SHA512 bằng hash secret).
- * - handleResult(): xử lý kết quả, dùng chung cho Return URL (trình duyệt khách quay về) và IPN
- *   (VNPay gọi máy chủ-máy chủ). Xử lý lặp lại nhiều lần không tạo giao dịch trùng.
- */
 class VnpayService
 {
     public const RESULT_SUCCESS = '00';
@@ -86,9 +78,6 @@ class VnpayService
         return hash_equals($this->sign($this->buildQuery($data)), strtolower($secureHash));
     }
 
-    /**
-     * @return array{code: string, message: string, paid: bool, payment: ?Payment, booking: ?Booking}
-     */
     public function handleResult(array $input): array
     {
         if (! $this->verify($input)) {
@@ -143,7 +132,6 @@ class VnpayService
                 $payment->update(['status' => PaymentStatus::Paid->value, 'paid_at' => now()]);
 
                 if ($booking->hasStatus(BookingStatus::Cancelled)) {
-                    // UC08: tiền về sau khi đơn đã tự hủy vì quá hạn -> không mở lại đơn, hoàn toàn bộ số tiền.
                     $cancellation = BookingCancellation::query()->where('booking_id', $booking->id)->lockForUpdate()->first();
                     $cancellation?->update([
                         'refund_amount' => round((float) $cancellation->refund_amount + (float) $transaction->amount, 2),
@@ -169,7 +157,6 @@ class VnpayService
         return $this->afterCommit($outcome);
     }
 
-    /** Thông báo/email chỉ gửi sau khi giao dịch DB đã commit. */
     private function afterCommit(array $outcome): array
     {
         $booking = $outcome['booking'];

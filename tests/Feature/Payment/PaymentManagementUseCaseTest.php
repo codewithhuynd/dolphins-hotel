@@ -76,8 +76,6 @@ class PaymentManagementUseCaseTest extends TestCase
 
     public function test_steps_1_to_3_list_shows_bookings_with_payment_status(): void
     {
-        // Trước đây đơn "Chờ xác nhận" bị ẩn khỏi danh sách thu tiền. Trạng thái này đã bỏ:
-        // đơn online đang giữ chỗ chờ cọc cũng hiện để khách có thể nộp cọc tại quầy.
         Booking::factory()->create(['booking_code' => 'BK-HOLD0009', 'status' => 'awaiting_deposit']);
 
         $this->actingAs($this->receptionist)->get(route('host.payments.bookings'))
@@ -280,7 +278,6 @@ class PaymentManagementUseCaseTest extends TestCase
         $this->assertSame(1, PaymentTransaction::count());
     }
 
-    /** Không còn trạng thái "Chờ xác nhận"; chỉ còn chặn thu tiền cho đơn đã hủy. */
     public function test_cancelled_booking_cannot_receive_payment(): void
     {
         $this->booking->update(['status' => 'cancelled']);
@@ -352,10 +349,6 @@ class PaymentManagementUseCaseTest extends TestCase
         $this->assertSame(0.0, $walkIn->fresh()->remainingToPay());
     }
 
-    /**
-     * Thay cho luồng duyệt minh chứng: cọc VNPay và tiền thu tại quầy cùng nằm trong một sổ giao dịch,
-     * tổng đã trả/còn lại tính trên cả hai.
-     */
     public function test_vnpay_deposit_and_counter_payment_share_one_ledger(): void
     {
         $this->deposit->update(['gateway_txn_ref' => 'BK-PAYTEST1-1']);

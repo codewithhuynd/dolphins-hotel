@@ -72,10 +72,6 @@ class DepositExpireTest extends TestCase
         return $booking;
     }
 
-    /**
-     * Thay cho test "minh chứng chuyển khoản đã gửi thì không tự hủy": luồng mới không còn gửi minh chứng.
-     * Đơn tại quầy chưa nộp cọc cũng tự hủy khi quá hạn lễ tân đã chọn (24/48/72/168 giờ).
-     */
     public function test_overdue_walk_in_deposit_is_auto_cancelled(): void
     {
         $booking = Booking::factory()->create(['status' => 'awaiting_deposit', 'source' => Booking::SOURCE_WALK_IN, 'assigned_at' => now()]);

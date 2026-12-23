@@ -12,9 +12,6 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
-/**
- * Giai đoạn 3 - Xếp phòng (UC09, MH12) theo QĐ10 và check-in khai báo đủ khách.
- */
 class RoomAssignmentRulesTest extends TestCase
 {
     use RefreshDatabase;
@@ -139,7 +136,6 @@ class RoomAssignmentRulesTest extends TestCase
         $x = $this->assignedTo($s101, 10, 12, ['booking_code' => 'BK-DONPHONG']);
         $this->assignedTo($s102, 12, 14);
 
-        // Loại Standard còn 1 chỗ mỗi đêm (QĐ03) nhưng không phòng nào trống liền 11 → 13.
         $booking = $this->confirmed(11, 13, ['booking_code' => 'BK-CANXEP01']);
 
         $this->actingAs($this->receptionist)->get(route('host.room-assignments.show', $booking))

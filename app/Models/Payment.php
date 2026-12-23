@@ -8,13 +8,6 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Str;
 
-/**
- * Khoản cọc của một đơn đặt phòng (mỗi đơn đúng một khoản).
- * Tiền thực nhận (VNPay hoặc tại quầy) nằm ở payment_transactions.
- *
- * @property \Illuminate\Support\Carbon|null $deposit_deadline
- * @property \Illuminate\Support\Carbon|null $paid_at
- */
 class Payment extends Model
 {
     use HasFactory;
@@ -37,7 +30,6 @@ class Payment extends Model
 
     protected static function booted(): void
     {
-        // Dữ liệu tạo trực tiếp ở trạng thái "đã thanh toán" (seed, test) vẫn phải có giao dịch tiền tương ứng.
         static::saved(function (Payment $payment) {
             $justPaid = $payment->status === PaymentStatus::Paid->value
                 && ($payment->wasRecentlyCreated || $payment->wasChanged('status'));
@@ -94,7 +86,6 @@ class Payment extends Model
         return $this->status === PaymentStatus::Unpaid->value;
     }
 
-    /** Còn trong thời gian giữ phòng để khách thanh toán (hoặc thanh toán lại). */
     public function isHoldValid(): bool
     {
         return $this->isUnpaid()

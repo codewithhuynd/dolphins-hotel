@@ -163,7 +163,6 @@ class BookingCancellationUseCaseTest extends TestCase
         $this->staffCancel()->assertSessionHas('error', 'Không thể hủy: khách đang trong thời gian lưu trú.');
         $this->assertSame('checked_in', $this->booking->fresh()->status);
 
-        // Trạng thái "Đã check-out" đã gộp vào "Hoàn tất".
         foreach (['completed'] as $status) {
             $this->booking->update(['status' => $status]);
             $this->staffCancel()->assertSessionHas('error', 'Không thể hủy: đặt phòng đã hoàn tất (khách đã trả phòng).');
@@ -287,10 +286,6 @@ class BookingCancellationUseCaseTest extends TestCase
         $this->assertSame(200000.0, (float) $cancellation->refund_amount);
     }
 
-    /**
-     * Thay cho "minh chứng chuyển khoản đang chờ duyệt được tính là đã trả": không còn minh chứng,
-     * chỉ tiền thực nhận (giao dịch) mới được hoàn; khoản cọc chưa thanh toán không phát sinh hoàn tiền.
-     */
     public function test_qd07_unpaid_deposit_is_not_refunded(): void
     {
         $deposit = Payment::factory()->create(['booking_id' => $this->booking->id, 'status' => 'unpaid']);
@@ -334,7 +329,6 @@ class BookingCancellationUseCaseTest extends TestCase
         $this->assertNull($room->fresh()->unavailableReason($in, $out));
     }
 
-    /** Không còn "từ chối yêu cầu" (trạng thái Chờ xác nhận đã bỏ): lễ tân hủy đơn đang chờ cọc như hủy thường. */
     public function test_staff_cancel_awaiting_deposit_booking(): void
     {
         $this->booking->update(['status' => 'awaiting_deposit']);

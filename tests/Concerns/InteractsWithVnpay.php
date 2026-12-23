@@ -5,9 +5,6 @@ namespace Tests\Concerns;
 use App\Models\Booking;
 use App\Models\Payment;
 
-/**
- * Dựng dữ liệu VNPay gọi về (Return URL / IPN) có chữ ký hợp lệ theo hash secret giả trong phpunit.xml.
- */
 trait InteractsWithVnpay
 {
     protected function vnpaySign(array $params): array
@@ -21,7 +18,6 @@ trait InteractsWithVnpay
         return $params;
     }
 
-    /** Kết quả VNPay cho một khoản cọc; mặc định là giao dịch thành công. */
     protected function vnpayResult(Payment $payment, array $overrides = []): array
     {
         $payment->refresh();
@@ -41,7 +37,6 @@ trait InteractsWithVnpay
         ], $overrides));
     }
 
-    /** Đơn online đang "Chờ đặt cọc" kèm khoản cọc còn hạn và đã có mã tham chiếu VNPay. */
     protected function awaitingDepositBooking(array $bookingAttributes = [], array $paymentAttributes = []): Booking
     {
         $booking = Booking::factory()->create(array_merge([

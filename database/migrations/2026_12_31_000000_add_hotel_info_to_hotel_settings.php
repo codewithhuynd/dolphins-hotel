@@ -4,9 +4,6 @@ use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 
-/**
- * Tên khách sạn và giờ nhận / trả phòng tiêu chuẩn: hiển thị trên trang loại phòng, email và phiếu thanh toán.
- */
 return new class extends Migration
 {
     public function up(): void

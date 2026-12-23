@@ -59,7 +59,6 @@ class PaymentRecordingService
         return $booking->depositPayment()->first();
     }
 
-    /** Thu đủ tiền cọc tại quầy -> khoản cọc "đã thanh toán", đơn chờ cọc chuyển sang "Đã xác nhận". */
     private function applyToBooking(Booking $booking): void
     {
         if ($booking->paidAmount() < (float) $booking->deposit_amount) {

@@ -62,20 +62,11 @@ class RoomType extends Model
         return (float) $this->price;
     }
 
-    /**
-     * S = số phòng của loại không bảo trì (và chưa xóa mềm).
-     */
     public function sellableRoomCount(): int
     {
         return $this->rooms()->where('status', '!=', RoomStatus::Maintenance->value)->count();
     }
 
-    /**
-     * QĐ03 - Số phòng còn trống của loại trong khoảng [checkIn, checkOut).
-     *
-     * Với mỗi đêm d trong khoảng, đếm số đơn chưa hủy của loại có check_in_date <= d < check_out_date.
-     * Kết quả = S - max(số đơn theo đêm). Loại còn chỗ khi kết quả > 0.
-     */
     public function availableCount(string $checkIn, string $checkOut, ?int $ignoreBookingId = null): int
     {
         $start = Carbon::parse($checkIn)->startOfDay();
@@ -105,9 +96,6 @@ class RoomType extends Model
         return $this->availableCount($checkIn, $checkOut, $ignoreBookingId) > 0;
     }
 
-    /**
-     * Lý do không nhận thêm đơn mới cho loại phòng (null = đặt được).
-     */
     public function unavailableReason(string $checkIn, string $checkOut, int $guestCount = 1): ?string
     {
         if (! $this->is_active) {
@@ -125,9 +113,6 @@ class RoomType extends Model
         return null;
     }
 
-    /**
-     * Phòng cụ thể của loại còn trống liền suốt [checkIn, checkOut) (dùng cho đặt tại quầy).
-     */
     public function freeRooms(string $checkIn, string $checkOut)
     {
         return $this->rooms()
@@ -137,9 +122,6 @@ class RoomType extends Model
             ->get();
     }
 
-    /**
-     * QĐ15 - Không cho xóa loại phòng còn phòng hoặc còn đơn chưa hoàn tất.
-     */
     public function deletionBlockReason(): ?string
     {
         if ($this->rooms()->exists()) {

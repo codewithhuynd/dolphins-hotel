@@ -129,7 +129,6 @@ class BookingManagementUseCaseTest extends TestCase
 
         $this->assertSame($before, $this->getJson(route('guest.bookings.status', $this->booking))->json('version'));
 
-        // Luồng mới: đơn chuyển "Đã xác nhận" khi VNPay báo thanh toán cọc thành công (không còn lễ tân duyệt minh chứng).
         $deposit = Payment::factory()->create(['booking_id' => $this->booking->id, 'status' => 'unpaid', 'amount' => 540000, 'gateway_txn_ref' => 'BK-ABCD1234-1']);
         $this->get(route('vnpay.ipn', $this->vnpayResult($deposit)))->assertJson(['RspCode' => '00']);
 

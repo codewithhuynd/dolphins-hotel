@@ -154,10 +154,6 @@ class ReceptionistPermissionTest extends TestCase
         }
     }
 
-    /**
-     * Thay cho "lễ tân xác nhận đơn" và "lễ tân duyệt minh chứng": hai thao tác này đã bỏ.
-     * Lễ tân vẫn thu cọc tại quầy cho đơn đang chờ cọc; thu đủ thì đơn tự chuyển "Đã xác nhận".
-     */
     public function test_receptionist_can_collect_deposit_at_counter(): void
     {
         $booking = Booking::factory()->create(['user_id' => $this->guest->id, 'status' => 'awaiting_deposit', 'deposit_amount' => 300000]);
@@ -331,7 +327,6 @@ class ReceptionistPermissionTest extends TestCase
         ])->assertRedirect();
         $this->assertSame(1, Booking::count());
 
-        // Luồng mới: đơn mới chỉ báo cho nhân viên khi khách đã thanh toán cọc VNPay (cần xếp phòng), không báo lúc mới giữ chỗ.
         Notification::assertNothingSent();
 
         $this->get(route('vnpay.ipn', $this->vnpayResult(Booking::sole()->depositPayment)))->assertJson(['RspCode' => '00']);

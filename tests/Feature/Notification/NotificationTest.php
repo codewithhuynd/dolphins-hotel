@@ -74,7 +74,6 @@ class NotificationTest extends TestCase
     {
         Notification::fake();
 
-        // Luồng mới: không còn nhân viên bấm xác nhận; đơn được xác nhận khi VNPay báo đã thanh toán cọc.
         $booking = $this->awaitingDepositBooking();
 
         $this->get(route('vnpay.ipn', $this->vnpayResult($booking->depositPayment)))->assertJson(['RspCode' => '00']);

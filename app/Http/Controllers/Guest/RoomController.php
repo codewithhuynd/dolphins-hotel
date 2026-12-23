@@ -12,9 +12,6 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Validator;
 
-/**
- * MH01–MH03: khách tìm và xem LOẠI PHÒNG (không thấy mã phòng cụ thể).
- */
 class RoomController extends Controller
 {
     public function index(Request $request)
@@ -59,9 +56,6 @@ class RoomController extends Controller
         return view('guest.rooms.index', compact('roomTypes', 'checkIn', 'checkOut', 'nights', 'searchFailed', 'maxCapacity'));
     }
 
-    /**
-     * Danh sách loại phòng đang nhận đặt, lọc theo tiêu chí; khi có ngày thì kèm "Còn N phòng" và chỉ giữ loại còn chỗ.
-     */
     public static function search(array $filters, ?string $checkIn = null, ?string $checkOut = null): Collection
     {
         $query = RoomType::query()->active()->with(['mainImage', 'images'])->whereHas('rooms');
@@ -142,9 +136,6 @@ class RoomController extends Controller
         ]);
     }
 
-    /**
-     * Đường dẫn cũ /rooms/{room}: chuyển sang trang loại phòng tương ứng.
-     */
     public function legacyRoom(Room $room)
     {
         return redirect()->route('room-types.show', $room->room_type_id);

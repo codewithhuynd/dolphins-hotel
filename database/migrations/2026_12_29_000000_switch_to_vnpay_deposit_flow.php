@@ -6,13 +6,6 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 
-/**
- * Luồng mới: đặt phòng online = thanh toán cọc qua VNPay, thanh toán xong tự xác nhận.
- *  - Bỏ trạng thái pending (Chờ xác nhận) và checked_out (gộp vào completed).
- *  - Mỗi đơn có đúng một khoản cọc (payments.booking_id unique), không còn loại "final",
- *    không còn ảnh minh chứng / phương thức trên bảng payments.
- *  - Giao dịch VNPay lưu ở payment_transactions (method = vnpay, kèm phản hồi cổng).
- */
 return new class extends Migration
 {
     private const BOOKING_STATUSES = ['awaiting_deposit', 'confirmed', 'checked_in', 'completed', 'cancelled'];
@@ -51,7 +44,6 @@ return new class extends Migration
     {
         $now = now();
 
-        // pending -> awaiting_deposit (tạo khoản cọc nếu đơn chưa có), checked_out -> completed.
         foreach (DB::table('bookings')->where('status', 'pending')->get() as $booking) {
             $hasDeposit = DB::table('payments')->where('booking_id', $booking->id)->where('type', 'deposit')->exists();
 
@@ -73,12 +65,10 @@ return new class extends Migration
         DB::table('bookings')->where('status', 'pending')->update(['status' => 'awaiting_deposit']);
         DB::table('bookings')->where('status', 'checked_out')->update(['status' => 'completed']);
 
-        // Khoản "thanh toán cuối" không còn dùng: tiền đã thu vẫn nằm ở payment_transactions.
         $finalIds = DB::table('payments')->where('type', 'final')->pluck('id');
         DB::table('payment_transactions')->whereIn('payment_id', $finalIds)->update(['payment_id' => null]);
         DB::table('payments')->whereIn('id', $finalIds)->delete();
 
-        // Mỗi đơn chỉ giữ một khoản cọc (bản cũ nhất).
         $duplicates = DB::table('payments')
             ->select('booking_id', DB::raw('MIN(id) as keep_id'))
             ->groupBy('booking_id')
@@ -91,7 +81,6 @@ return new class extends Migration
             DB::table('payments')->whereIn('id', $extra)->delete();
         }
 
-        // Minh chứng chờ duyệt / chờ tiền mặt không còn tồn tại: về "chưa thanh toán".
         DB::table('payments')->whereIn('status', ['pending', 'pending_cash', 'cash_on_arrival'])->update(['status' => 'unpaid']);
     }
 
@@ -102,7 +91,6 @@ return new class extends Migration
         });
 
         Schema::table('payments', function (Blueprint $table) {
-            // Khóa ngoại booking_id cần một chỉ mục thường trước khi bỏ chỉ mục unique (MySQL).
             $table->index('booking_id', 'payments_booking_id_index');
         });
 

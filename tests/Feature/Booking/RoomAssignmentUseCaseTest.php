@@ -35,7 +35,6 @@ class RoomAssignmentUseCaseTest extends TestCase
         $this->requested = Room::factory()->ofType($type)->create(['room_code' => 'P101']);
         $this->other = Room::factory()->ofType($type)->create(['room_code' => 'P102']);
 
-        // Luồng mới: khách đặt online chỉ chọn loại phòng, đơn đã cọc (confirmed) chưa có phòng cụ thể cho tới khi lễ tân xếp phòng.
         $this->booking = Booking::factory()->create([
             'booking_code' => 'BK-ASSIGN01',
             'user_id' => $this->guest->id,
@@ -68,7 +67,6 @@ class RoomAssignmentUseCaseTest extends TestCase
             ->assertSee('Phòng đôi')
             ->assertSee(today()->addDays(10)->format('d/m/Y'))
             ->assertSee('P101')->assertSee('P102')
-            // Trước đây có nhãn "Phòng khách chọn khi đặt"; nay khách không chọn phòng cụ thể nên mỗi phòng có kết luận QĐ10.
             ->assertSee('Phù hợp');
 
         $this->travelTo(now()->setTime(9, 0));
@@ -93,7 +91,6 @@ class RoomAssignmentUseCaseTest extends TestCase
 
     public function test_main_flow_move_to_another_room_of_same_type(): void
     {
-        // Sửa theo luồng mới: xếp lại phòng trước khi nhận phòng bắt buộc nhập lý do và được ghi action = reassign.
         $this->assign($this->requested)->assertSessionHas('success');
 
         $this->assign($this->other)->assertSessionHasErrors([
@@ -195,7 +192,6 @@ class RoomAssignmentUseCaseTest extends TestCase
 
     public function test_a6_qd10_maintenance_blocked_but_cleaning_allowed_even_today(): void
     {
-        // Sửa theo QĐ10 mới: trước đây phòng "Đang dọn" bị chặn nếu nhận phòng hôm nay; nay cho phép vì phòng sẽ dọn xong trước giờ nhận phòng.
         $this->other->update(['status' => 'maintenance']);
         $this->assign($this->other)->assertSessionHasErrors(['room_id' => 'Phòng P102 đang bảo trì, không thể phân bổ cho khách.']);
         $this->assertSame(0, RoomAssignment::count());
@@ -212,7 +208,6 @@ class RoomAssignmentUseCaseTest extends TestCase
         Booking::factory()->create(['booking_code' => 'BK-DANGO001', 'room_id' => $this->other->id, 'status' => 'checked_in',
             'check_in_date' => today()->subDay()->toDateString(), 'check_out_date' => today()->addDays(10)->toDateString()]);
 
-        // Khách hiện tại trả ngày +10 = ngày nhận phòng của đơn → xếp được (nửa mở).
         $this->assign($this->other)->assertSessionHas('success');
     }
 
@@ -229,7 +224,6 @@ class RoomAssignmentUseCaseTest extends TestCase
 
     public function test_qd10_room_must_match_booked_room_type(): void
     {
-        // Loại phòng so theo room_type_id, không còn suy từ sức chứa.
         $family = Room::factory()->create(['room_code' => 'P301', 'room_name' => 'Family', 'capacity' => 4]);
 
         $this->assign($family)->assertSessionHasErrors([

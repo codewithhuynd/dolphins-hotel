@@ -19,7 +19,6 @@ abstract class TestCase extends BaseTestCase
             'nationality' => 'Việt Nam',
             'phone' => '0912345678',
             'document_verified' => '1',
-            // Khai báo lưu trú đủ số khách của đơn (QĐ check-in mới): mỗi người đi cùng một dòng.
             'companions' => collect(range(1, max((int) $booking->guest_count - 1, 0)))
                 ->filter(fn () => $booking->guest_count > 1)
                 ->map(fn (int $i) => [

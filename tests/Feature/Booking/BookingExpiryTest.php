@@ -11,10 +11,6 @@ class BookingExpiryTest extends TestCase
 {
     use RefreshDatabase;
 
-    /**
-     * Trạng thái "Chờ xác nhận" đã bỏ: đơn online giữ chỗ tối đa N phút chờ VNPay rồi tự hủy (payments:expire-deposits).
-     * Lệnh bookings:expire chỉ còn xử lý no-show, không được đụng tới đơn đang chờ đặt cọc.
-     */
     public function test_bookings_expire_leaves_holds_to_the_deposit_expiry_job(): void
     {
         $holding = Booking::factory()->create(['status' => 'awaiting_deposit', 'booked_at' => now()->subHours(49)]);

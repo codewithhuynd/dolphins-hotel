@@ -80,7 +80,6 @@ class BookingUseCaseTest extends TestCase
         $this->assertSame(0, Booking::count());
     }
 
-    /** Luồng mới: bấm "Đặt phòng và thanh toán" tạo đơn Chờ đặt cọc + khoản cọc rồi chuyển sang VNPay (không còn "Chờ xác nhận"). */
     public function test_steps_9_to_11_confirm_creates_awaiting_deposit_booking_and_goes_to_vnpay(): void
     {
         $response = $this->submit('confirm');
@@ -191,7 +190,6 @@ class BookingUseCaseTest extends TestCase
         $this->actingAs($this->guest)->get(route('guest.bookings.create', $this->room->roomType))
             ->assertRedirect(route('room-types.show', $this->room->roomType));
 
-        // Phòng duy nhất của loại đang bảo trì nên loại phòng không còn chỗ (QĐ03).
         $this->submit('confirm')
             ->assertSessionHasErrors(['room' => 'Loại phòng Phòng Biển đã hết phòng trong khoảng thời gian này. Vui lòng chọn ngày khác hoặc loại phòng khác.']);
 

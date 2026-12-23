@@ -25,7 +25,6 @@ class BookingCreateTest extends TestCase
         $response = $this->actingAs($guest)
             ->post(route('guest.bookings.store', $room), $this->payload() + ['action' => 'confirm']);
 
-        // Luồng mới: đặt xong chuyển sang VNPay và tạo ngay khoản cọc chờ thanh toán (trước đây chờ khách sạn xác nhận, chưa có khoản cọc).
         $booking = Booking::firstOrFail();
         $response->assertRedirectContains(config('vnpay.url'));
         $this->assertSame(800000.0, (float) $booking->total_price);

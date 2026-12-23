@@ -61,13 +61,11 @@ class HotelSetting extends Model
         return trim((string) $this->hotel_name) ?: (string) config('app.name', self::DEFAULTS['hotel_name']);
     }
 
-    /** Giờ nhận phòng dạng H:i (mặc định 14:00). */
     public function checkInTimeLabel(): string
     {
         return substr((string) ($this->check_in_time ?: self::DEFAULTS['check_in_time']), 0, 5);
     }
 
-    /** Giờ trả phòng dạng H:i (mặc định 12:00). */
     public function checkOutTimeLabel(): string
     {
         return substr((string) ($this->check_out_time ?: self::DEFAULTS['check_out_time']), 0, 5);

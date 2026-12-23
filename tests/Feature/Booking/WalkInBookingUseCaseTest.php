@@ -165,12 +165,10 @@ class WalkInBookingUseCaseTest extends TestCase
         $deposit = Payment::sole();
         $this->assertSame('paid', $deposit->status);
         $this->assertNotNull($deposit->paid_at);
-        // Phương thức nay nằm ở giao dịch tiền (payments không còn cột payment_method).
         $this->assertSame('cash', $deposit->transactions()->sole()->method);
         $this->assertSame(300000.0, $booking->paidAmount());
     }
 
-    /** Màn duyệt minh chứng đã bỏ: lễ tân thu cọc sau tại trang "Thu tiền theo đặt phòng". */
     public function test_unpaid_walk_in_deposit_can_be_collected_later_at_counter(): void
     {
         $this->submit('confirm');

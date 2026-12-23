@@ -37,7 +37,6 @@ class CheckInRequest extends FormRequest
         ]);
     }
 
-    /** Số người đi cùng phải khai báo = số khách của đơn - 1 (người đứng tên). */
     private function companionCount(): int
     {
         return max((int) $this->booking()->guest_count - 1, 0);

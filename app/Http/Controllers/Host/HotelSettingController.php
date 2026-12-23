@@ -55,7 +55,6 @@ class HotelSettingController extends Controller
             'hotel_name.max' => 'Tên khách sạn không được vượt quá 150 ký tự.',
         ]);
 
-        // Không gửi thì giữ nguyên giá trị đang có.
         foreach (['hotel_name', 'check_in_time', 'check_out_time'] as $key) {
             if (blank($validated[$key] ?? null)) {
                 unset($validated[$key]);

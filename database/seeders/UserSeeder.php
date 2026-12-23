@@ -10,7 +10,6 @@ class UserSeeder extends Seeder
 {
     public function run(): void
     {
-
         $host = User::create([
             'full_name' => 'Hotel Host',
             'email' => 'host@gmail.com',
@@ -50,7 +49,6 @@ class UserSeeder extends Seeder
             'role' => 'guest',
         ]);
 
-        // Tài khoản khách mẫu đã xác minh email để đăng nhập đặt phòng ngay.
         foreach ($guests as $guest) {
             $guest->markEmailAsVerified();
         }

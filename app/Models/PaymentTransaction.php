@@ -11,7 +11,6 @@ class PaymentTransaction extends Model
 
     public const METHOD_BANKING = 'banking';
 
-    /** Thanh toán cọc online qua cổng VNPay (reference_code = vnp_TransactionNo). */
     public const METHOD_VNPAY = 'vnpay';
 
     public const STATUS_SUCCESS = 'success';
@@ -38,7 +37,6 @@ class PaymentTransaction extends Model
         'gateway_response' => 'array',
     ];
 
-    /** Phương thức lễ tân ghi nhận tại quầy (VNPay chỉ do cổng thanh toán ghi). */
     public static function methodOptions(): array
     {
         return [

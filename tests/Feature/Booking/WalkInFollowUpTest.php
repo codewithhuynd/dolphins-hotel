@@ -101,7 +101,6 @@ class WalkInFollowUpTest extends TestCase
 
         $this->walkIn();
 
-        // Thông tin cọc nay nằm ở trang chi tiết đơn (trang "thanh toán/gửi minh chứng" riêng đã bỏ).
         $booking = Booking::sole();
         Mail::assertSent(BookingConfirmedMail::class, function (BookingConfirmedMail $mail) use ($customer, $booking) {
             $mail->assertSeeInHtml(route('guest.bookings.show', $booking));

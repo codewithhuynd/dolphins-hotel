@@ -52,7 +52,6 @@ class HostListFilterTest extends TestCase
         $this->assertSame(16, $response->viewData('bookings')->total());
     }
 
-    // Khoản cọc nay chỉ có một loại (bỏ loại "thanh toán cuối") nên chỉ còn lọc theo trạng thái.
     public function test_host_can_filter_payments_by_status(): void
     {
         $host = User::factory()->create(['role' => 'host']);

@@ -125,7 +125,6 @@ class ExtraChargesAndInvoiceTest extends TestCase
 
         $this->get(route('host.bookings.invoice', $this->booking))
             ->assertOk()
-            // Đổi tên theo nhận xét: chứng từ nội bộ là "Phiếu thanh toán", không phải hóa đơn GTGT (trước đây là "HÓA ĐƠN LƯU TRÚ").
             ->assertSee('PHIẾU THANH TOÁN')
             ->assertSee('Không phải hóa đơn GTGT')
             ->assertDontSee('HÓA ĐƠN LƯU TRÚ')

@@ -46,7 +46,6 @@ Route::get('/rooms', [GuestRoomController::class, 'index'])->name('rooms.index')
 Route::get('/rooms/{room}', [GuestRoomController::class, 'legacyRoom'])->name('rooms.show');
 Route::get('/room-types/{roomType}', [GuestRoomController::class, 'show'])->name('room-types.show');
 
-// VNPay: Return URL (trình duyệt khách quay về) và IPN (máy chủ VNPay gọi, không cần đăng nhập).
 Route::get('/payments/vnpay/return', [VnpayController::class, 'return'])->name('vnpay.return');
 Route::get('/payments/vnpay/ipn', [VnpayController::class, 'ipn'])->name('vnpay.ipn');
 
@@ -168,7 +167,6 @@ Route::middleware('auth')->group(function () {
         });
 
         Route::prefix('host')->name('host.')->group(function () {
-
             Route::middleware('role:host,receptionist')->group(function () {
                 Route::get('/', fn () => redirect()->route(auth()->user()->homeRouteName()));
 

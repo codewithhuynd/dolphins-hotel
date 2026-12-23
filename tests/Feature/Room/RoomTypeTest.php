@@ -9,9 +9,6 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
-/**
- * Giai đoạn 1: loại phòng + QĐ03 (còn phòng theo loại) + QĐ15 (không xóa loại phòng đang dùng).
- */
 class RoomTypeTest extends TestCase
 {
     use RefreshDatabase;
@@ -47,11 +44,8 @@ class RoomTypeTest extends TestCase
         $this->book($type, 12, 14);
         $this->book($type, 13, 16);
 
-        // Đêm 13 và 14 có đủ 3 đơn → hết chỗ.
         $this->assertSame(0, $type->availableCount($this->day(13), $this->day(15)));
-        // Đêm 15 chỉ còn đơn 13→16, đêm 16 trống → còn 2 phòng.
         $this->assertSame(2, $type->availableCount($this->day(15), $this->day(17)));
-        // Đêm 10, 11 mới có 1 đơn.
         $this->assertSame(2, $type->availableCount($this->day(10), $this->day(12)));
     }
 

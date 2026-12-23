@@ -6,7 +6,6 @@ use Illuminate\Database\Eloquent\Model;
 
 class PaymentMethod extends Model
 {
-    /** Phương thức thu tiền tại quầy. Cọc online chỉ qua cổng VNPay (config/vnpay.php), không cấu hình ở đây. */
     public const TYPES = [
         'bank_transfer' => 'Chuyển khoản ngân hàng',
         'cash' => 'Tiền mặt',

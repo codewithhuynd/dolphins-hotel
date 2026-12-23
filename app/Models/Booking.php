@@ -11,11 +11,6 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Str;
 
-/**
- * @property \Illuminate\Support\Carbon $check_in_date
- * @property \Illuminate\Support\Carbon $check_out_date
- * @property \Illuminate\Support\Carbon|null $original_check_out_date
- */
 class Booking extends Model
 {
     use HasFactory;
@@ -69,7 +64,6 @@ class Booking extends Model
 
     protected static function booted(): void
     {
-        // Đơn luôn thuộc một loại phòng: nếu tạo kèm phòng cụ thể mà thiếu room_type_id thì lấy theo phòng.
         static::creating(function (Booking $booking) {
             if (! $booking->room_type_id && $booking->room_id) {
                 $booking->room_type_id = Room::withTrashed()->whereKey($booking->room_id)->value('room_type_id');
@@ -107,7 +101,6 @@ class Booking extends Model
         return $this->hasMany(Payment::class);
     }
 
-    /** Khoản cọc duy nhất của đơn. */
     public function depositPayment()
     {
         return $this->hasOne(Payment::class);
@@ -151,7 +144,6 @@ class Booking extends Model
             ->whereDate('check_out_date', '<', today());
     }
 
-    /** Đơn đang giữ chỗ chờ thanh toán cọc (chưa quá hạn). */
     public function scopeHoldingForDeposit(Builder $query): Builder
     {
         return $query->where('status', BookingStatus::AwaitingDeposit->value)
@@ -279,15 +271,6 @@ class Booking extends Model
         };
     }
 
-    /**
-     * QĐ10 - Phòng có xếp được cho đặt phòng này không (null = phù hợp).
-     *
-     * - Chỉ xếp cho đơn đã xác nhận (đã đặt cọc), đúng loại phòng khách đặt.
-     * - Không xếp phòng đang bảo trì.
-     * - Không trùng thời gian với đơn khác đã được xếp vào phòng đó (chuẩn nửa mở [nhận, trả)).
-     * - Phòng "Đang dọn" vẫn xếp được (kể cả nhận phòng hôm nay) vì sẽ dọn xong trước giờ nhận phòng.
-     * - Phòng "Có khách" chỉ xếp được khi khách hiện tại trả phòng trước ngày nhận phòng của đơn này.
-     */
     public function roomAssignmentProblem(Room $room): ?string
     {
         if ($reason = $this->assignmentBlockReason()) {

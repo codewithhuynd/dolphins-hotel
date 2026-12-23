@@ -14,12 +14,8 @@ use App\Models\User;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
-/**
- * UC12 - Đổi phòng cho khách đang lưu trú (QĐ13).
- */
 class RoomTransferService
 {
-    /** Số đêm còn lại tính từ hôm nay tới ngày trả phòng. */
     public function remainingNights(Booking $booking): int
     {
         $from = $booking->check_in_date->gt(today()) ? $booking->check_in_date : today();
@@ -27,10 +23,6 @@ class RoomTransferService
         return max((int) $from->diffInDays($booking->check_out_date, false), 0);
     }
 
-    /**
-     * Chênh lệch tiền phòng: lỗi khách sạn giữ nguyên giá; khách yêu cầu đổi sang loại khác
-     * thì cộng (số đêm còn lại × (giá loại mới - giá phòng đã chốt)), có thể âm.
-     */
     public function priceDifference(Booking $booking, Room $room, string $cause): float
     {
         if ($cause !== RoomAssignment::CAUSE_GUEST_REQUEST || (int) $room->room_type_id === (int) $booking->room_type_id) {
@@ -40,9 +32,6 @@ class RoomTransferService
         return round($this->remainingNights($booking) * ((float) $room->roomType?->price - (float) $booking->room_price), 2);
     }
 
-    /**
-     * Phòng có đổi sang được không (null = phù hợp).
-     */
     public function problem(Booking $booking, Room $room): ?string
     {
         if ($booking->status !== BookingStatus::CheckedIn->value) {
@@ -88,9 +77,6 @@ class RoomTransferService
         return null;
     }
 
-    /**
-     * Phòng ứng viên: cùng loại trước, sau đó các loại khác đủ sức chứa.
-     */
     public function candidates(Booking $booking, string $cause = RoomAssignment::CAUSE_HOTEL_FAULT): Collection
     {
         return Room::query()
@@ -113,9 +99,6 @@ class RoomTransferService
             ->values();
     }
 
-    /**
-     * @return array{assignment: RoomAssignment, warning: ?string}
-     */
     public function transfer(Booking $booking, Room $new, string $cause, string $reason, string $oldRoomStatus, User $staff): array
     {
         if (! array_key_exists($cause, RoomAssignment::causeOptions())) {

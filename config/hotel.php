@@ -1,17 +1,14 @@
 <?php
 
 return [
-
     'deposit_deadline_hours' => (int) env('HOTEL_DEPOSIT_DEADLINE_HOURS', 24),
 
     'walk_in_deposit_deadline_options' => [24, 48, 72, 168],
 
     'refund_approval_threshold' => (int) env('HOTEL_REFUND_APPROVAL_THRESHOLD', 5000000),
 
-    // Đặt online: phòng được giữ trong N phút chờ khách thanh toán cọc qua VNPay, quá hạn tự hủy.
     'online_payment_hold_minutes' => (int) env('HOTEL_ONLINE_PAYMENT_HOLD_MINUTES', 15),
 
-    // Số đơn "Chờ đặt cọc" tối đa một khách được giữ cùng lúc.
     'max_unpaid_bookings_per_guest' => (int) env('HOTEL_MAX_UNPAID_BOOKINGS_PER_GUEST', 3),
 
     'max_nights_online' => (int) env('HOTEL_MAX_NIGHTS_ONLINE', 30),

@@ -119,7 +119,6 @@ class BookingController extends Controller
         }
 
         try {
-            // Giữ chỗ: tạo đơn "Chờ đặt cọc" (chưa xếp phòng) + khoản cọc có hạn thanh toán, rồi chuyển sang VNPay.
             $booking = $placement->placeForType($roomType, $validated, [
                 'user_id' => Auth::id(),
                 'status' => BookingStatus::AwaitingDeposit->value,
@@ -149,7 +148,6 @@ class BookingController extends Controller
         return redirect()->away($paymentUrl);
     }
 
-    /** "Thanh toán lại": tạo URL VNPay mới (vnp_TxnRef mới) khi đơn còn trong thời gian giữ phòng. */
     public function pay(Request $request, Booking $booking, VnpayService $vnpay)
     {
         $this->ensureOwnBooking($booking);

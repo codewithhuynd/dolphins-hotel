@@ -13,8 +13,6 @@ class RoomFactory extends Factory
     public function definition(): array
     {
         return [
-            // Giá, sức chứa, tên thuộc về loại phòng. Để test cũ viết gọn, có thể truyền
-            // 'price' / 'capacity' / 'room_name' khi tạo phòng: factory sẽ tạo loại phòng tương ứng.
             'room_type_id' => fn (array $attributes) => RoomType::factory()->create(array_filter([
                 'price' => $attributes['price'] ?? null,
                 'capacity' => $attributes['capacity'] ?? null,

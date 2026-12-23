@@ -11,9 +11,6 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
-/**
- * Giai đoạn 4 - Đổi phòng cho khách đang lưu trú (UC12, MH15, QĐ13).
- */
 class RoomTransferTest extends TestCase
 {
     use RefreshDatabase;
@@ -47,7 +44,6 @@ class RoomTransferTest extends TestCase
         $this->sameType = Room::factory()->ofType($this->standard)->create(['room_code' => 'S102', 'floor' => 1, 'status' => 'available']);
         $this->deluxeRoom = Room::factory()->ofType($this->deluxe)->create(['room_code' => 'D201', 'floor' => 2, 'status' => 'available']);
 
-        // Nhận phòng hôm qua, trả phòng sau 2 ngày nữa: 3 đêm, còn lại 2 đêm.
         $this->booking = Booking::factory()->create([
             'booking_code' => 'BK-DOIPHONG',
             'user_id' => $this->guest->id,
@@ -132,7 +128,6 @@ class RoomTransferTest extends TestCase
         $this->transfer($this->deluxeRoom, ['cause' => 'guest_request', 'reason' => 'Khách muốn phòng rộng hơn', 'old_room_status' => 'cleaning'])
             ->assertSessionHas('success', fn ($m) => str_contains($m, '+600.000 VND'));
 
-        // 2 đêm còn lại × (800.000 - 500.000) = 600.000.
         $this->assertEquals(2100000, (float) $this->booking->fresh()->total_price);
         $this->assertEquals(600000, RoomAssignment::sole()->price_difference);
         $this->assertSame('cleaning', $this->current->fresh()->status);
@@ -221,7 +216,6 @@ class RoomTransferTest extends TestCase
 
         $this->transfer($singleRoom)->assertSessionHasErrors(['room_id' => 'Phòng N301 (Single) chỉ chứa tối đa 1 khách, không đủ cho 2 khách.']);
 
-        // Một đơn Deluxe chưa xếp phòng đã giữ hết 1 phòng Deluxe cho đêm mai (QĐ03).
         Booking::factory()->create([
             'room_type_id' => $this->deluxe->id,
             'room_id' => null,

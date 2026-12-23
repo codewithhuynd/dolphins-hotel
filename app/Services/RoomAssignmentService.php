@@ -14,10 +14,6 @@ use Illuminate\Support\Facades\DB;
 
 class RoomAssignmentService
 {
-    /**
-     * Các phòng cùng loại khách đã đặt, kèm kết luận QĐ10 và khách trước / khách sau của từng phòng.
-     * Phòng phù hợp xếp lên đầu.
-     */
     public function candidates(Booking $booking): Collection
     {
         $checkIn = $booking->check_in_date->toDateString();
@@ -82,12 +78,6 @@ class RoomAssignmentService
         });
     }
 
-    /**
-     * Gợi ý dồn phòng: loại phòng vẫn còn chỗ theo QĐ03 nhưng không phòng nào trống liền suốt thời gian lưu trú.
-     * Tìm một phòng chỉ vướng đúng một đơn đã xác nhận (chưa nhận phòng) mà đơn đó chuyển được sang phòng khác cùng loại.
-     *
-     * @return array{move: Booking, from: Room, to: Room}|null
-     */
     public function consolidationSuggestion(Booking $booking): ?array
     {
         if ($booking->assignmentBlockReason() || ! $booking->roomType) {
@@ -131,11 +121,6 @@ class RoomAssignmentService
         return null;
     }
 
-    /**
-     * Áp dụng gợi ý dồn phòng trong một giao dịch: chuyển đơn đang vướng sang phòng khác, rồi xếp đơn hiện tại vào phòng vừa trống.
-     *
-     * @return array{moved: RoomAssignment, assigned: RoomAssignment}
-     */
     public function applyConsolidation(Booking $booking, int $moveBookingId, int $fromRoomId, int $toRoomId, User $staff): array
     {
         return DB::transaction(function () use ($booking, $moveBookingId, $fromRoomId, $toRoomId, $staff) {

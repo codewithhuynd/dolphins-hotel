@@ -366,10 +366,6 @@ class RefundProcessingUseCaseTest extends TestCase
         $this->assertSame(0, RefundTransaction::count());
     }
 
-    /**
-     * Thay cho test "minh chứng chuyển khoản chưa duyệt được ghi nhận rồi hoàn": luồng mới không còn minh chứng,
-     * tiền cọc online là giao dịch VNPay và là nguồn hoàn tiền.
-     */
     public function test_qd09_vnpay_deposit_is_the_refund_source(): void
     {
         $booking = $this->awaitingDepositBooking(['user_id' => $this->guest->id, 'check_in_date' => today()->addDays(10)->toDateString(), 'check_out_date' => today()->addDays(12)->toDateString()]);

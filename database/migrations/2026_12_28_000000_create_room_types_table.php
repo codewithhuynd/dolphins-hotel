@@ -5,17 +5,6 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
-/**
- * Giai đoạn 1: khách đặt theo LOẠI PHÒNG, lễ tân xếp phòng cụ thể.
- *
- * - Tạo room_types, room_type_images.
- * - rooms: thêm room_type_id, floor, note; price/capacity/room_name chuyển sang nullable
- *   (code lấy giá, sức chứa, tên từ loại phòng).
- * - bookings: thêm room_type_id; room_id cho phép NULL (chưa xếp phòng).
- * - reviews: thêm room_type_id (đánh giá theo loại phòng).
- * - Chuyển dữ liệu: gom các phòng hiện có thành loại phòng (cùng sức chứa + giá),
- *   chép ảnh room_images sang ảnh của loại phòng. Bảng room_images được giữ lại nhưng code không dùng nữa.
- */
 return new class extends Migration
 {
     public function up(): void
@@ -64,14 +53,10 @@ return new class extends Migration
 
         $this->migrateExistingRooms();
 
-        // Sau khi chuyển dữ liệu, mọi phòng và mọi đơn đều phải thuộc một loại phòng.
         $this->makeRequired('rooms');
         $this->makeRequired('bookings');
     }
 
-    /**
-     * MySQL không cho đổi cột đang dùng trong khóa ngoại: bỏ FK, đổi NOT NULL rồi tạo lại FK.
-     */
     private function makeRequired(string $table): void
     {
         $mysql = DB::getDriverName() !== 'sqlite';

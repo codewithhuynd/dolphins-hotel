@@ -99,7 +99,6 @@ class RoomSearchTest extends TestCase
 
         $this->get(route('rooms.index'))->assertOk()->assertDontSee('Phong Dang Bao Tri');
 
-        // Loại phòng chỉ có phòng đang bảo trì: S = 0 nên không nhận đặt.
         $this->actingAs($guest)->get(route('guest.bookings.create', $room->roomType))->assertRedirect(route('room-types.show', $room->roomType));
 
         $this->actingAs($guest)->post(route('guest.bookings.store', $room->roomType), [

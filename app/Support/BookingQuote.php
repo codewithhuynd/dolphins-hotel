@@ -16,9 +16,6 @@ final class BookingQuote
         public readonly float $depositAmount,
     ) {}
 
-    /**
-     * Giá luôn lấy từ room_types.price trong CSDL (không tin giá gửi lên từ form).
-     */
     public static function make(RoomType|Room $type, string $checkIn, string $checkOut): self
     {
         $type = $type instanceof Room ? $type->roomType : $type;
