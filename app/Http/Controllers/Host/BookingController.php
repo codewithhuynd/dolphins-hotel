@@ -18,6 +18,27 @@ use Illuminate\Validation\Rule;
 
 class BookingController extends Controller
 {
+    /** Ô "Việc cần làm" trên danh sách đặt phòng: mỗi mục là một bộ lọc bấm được. */
+    private const TASKS = [
+        'unassigned' => 'Đơn chưa xếp phòng',
+        'arrivals' => 'Khách đến hôm nay',
+        'departures' => 'Khách đi hôm nay',
+        'overdue' => 'Khách ở quá hạn trả phòng',
+    ];
+
+    private function applyTask($query, string $task)
+    {
+        return match ($task) {
+            'unassigned' => $query->where('status', BookingStatus::Confirmed->value)
+                ->whereNull('assigned_at')
+                ->whereDate('check_out_date', '>', today()),
+            'arrivals' => $query->where('status', BookingStatus::Confirmed->value)->whereDate('check_in_date', today()),
+            'departures' => $query->where('status', BookingStatus::CheckedIn->value)->whereDate('check_out_date', today()),
+            'overdue' => $query->overdueStay(),
+            default => $query,
+        };
+    }
+
     public function index(Request $request, BookingExpiryService $expiryService)
     {
         $filters = $request->validate([
@@ -25,6 +46,7 @@ class BookingController extends Controller
             'status' => ['nullable', Rule::in(array_keys(BookingStatus::options()))],
             'from' => ['nullable', 'date'],
             'to' => ['nullable', 'date', 'after_or_equal:from'],
+            'task' => ['nullable', Rule::in(array_keys(self::TASKS))],
         ], [
             'to.after_or_equal' => 'Ngày kết thúc phải bằng hoặc sau ngày bắt đầu.',
         ]);
@@ -65,18 +87,26 @@ class BookingController extends Controller
                 ->when($filters['status'] ?? null, fn ($query, string $status) => $query->where('status', $status))
                 ->when($filters['from'] ?? null, fn ($query, string $from) => $query->whereDate('check_in_date', '>=', $from))
                 ->when($filters['to'] ?? null, fn ($query, string $to) => $query->whereDate('check_in_date', '<=', $to))
+                ->when($filters['task'] ?? null, fn ($query, string $task) => $this->applyTask($query, $task))
+                ->when(in_array($filters['task'] ?? null, ['unassigned', 'arrivals'], true), fn ($query) => $query->orderBy('check_in_date'))
+                ->when(in_array($filters['task'] ?? null, ['departures', 'overdue'], true), fn ($query) => $query->orderBy('check_out_date'))
                 ->latest()
                 ->paginate(15)
                 ->withQueryString();
 
-            $attention = array_values(array_filter([
-                [
-                    'title' => 'Khách ở quá hạn trả phòng',
-                    'hint' => 'Làm thủ tục check-out (thu thêm phụ thu nếu có) để phòng được dọn cho khách kế tiếp.',
-                    'route' => 'host.bookings.show',
-                    'bookings' => Booking::overdueStay()->orderBy('check_out_date')->get(['id', 'booking_code']),
-                ],
-            ], fn (array $item) => $item['bookings']->isNotEmpty()));
+            $tasks = collect(self::TASKS)->map(fn (string $title, string $key) => [
+                'key' => $key,
+                'title' => $title,
+                'count' => $this->applyTask(Booking::query(), $key)->count(),
+            ])->values();
+
+            $unassignedSoon = $this->applyTask(Booking::query(), 'unassigned')
+                ->with('roomType')
+                ->orderBy('check_in_date')
+                ->limit(5)
+                ->get();
+
+            $overdueStays = Booking::overdueStay()->orderBy('check_out_date')->get(['id', 'booking_code', 'check_out_date']);
         } catch (\Throwable $exception) {
             return $this->loadFailed($request, $exception);
         }
@@ -95,7 +125,10 @@ class BookingController extends Controller
             'bookings' => $bookings,
             'statusOptions' => BookingStatus::options(),
             'notFoundMessage' => $notFoundMessage,
-            'attention' => $attention,
+            'tasks' => $tasks,
+            'activeTask' => $filters['task'] ?? null,
+            'unassignedSoon' => $unassignedSoon,
+            'overdueStays' => $overdueStays,
         ]);
     }
 

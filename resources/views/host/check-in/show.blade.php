@@ -64,7 +64,7 @@
                 <div class="alert alert-warning" style="display:flex;justify-content:space-between;gap:12px;align-items:center;">
                     <span>{{ $message }}</span>
                     @if ($type === 'assignment' || $type === 'room')
-                        <a href="{{ route('host.room-assignments.show', $booking) }}" class="btn btn-primary" style="padding:6px 12px;white-space:nowrap;">Phân phòng</a>
+                        <a href="{{ route('host.room-assignments.show', $booking) }}" class="btn btn-primary" style="padding:6px 12px;white-space:nowrap;">Xếp phòng</a>
                     @elseif ($type === 'payment')
                         <a href="{{ route('host.payments.record', $booking) }}" class="btn btn-primary" style="padding:6px 12px;white-space:nowrap;">Thu tiền</a>
                     @endif
@@ -115,6 +115,54 @@
                 </div>
             </div>
 
+            @php
+                $companionCount = max($booking->guest_count - 1, 0);
+                $companionRows = old('companions', array_fill(0, $companionCount, []));
+            @endphp
+
+            <h3 style="margin:18px 0 6px;font-size:1rem;color:#1C3557;">Người đi cùng ({{ $companionCount }} người)</h3>
+            <p class="muted" style="margin-top:0;">
+                Đặt phòng có {{ $booking->guest_count }} khách: khai báo lưu trú đủ {{ $booking->guest_count }} người.
+                Dòng đầu tiên phía trên là người đặt phòng; mỗi người đi cùng một dòng dưới đây. Trẻ em chưa có giấy tờ có thể bỏ trống số giấy tờ.
+            </p>
+            @error('companions')<div class="alert alert-error" style="margin:6px 0;">{{ $message }}</div>@enderror
+
+            <div id="companion-rows">
+                @foreach ($companionRows as $i => $person)
+                    <div class="companion-row grid" style="border:1px solid #E3E2DC;border-radius:10px;padding:12px;margin-bottom:10px;">
+                        <div>
+                            <label>Họ tên người đi cùng <span class="req">*</span></label>
+                            <input type="text" name="companions[{{ $i }}][full_name]" class="{{ $fieldClass('companions.'.$i.'.full_name') }}" value="{{ $person['full_name'] ?? '' }}">
+                        </div>
+                        <div>
+                            <label>Ngày sinh <span class="req">*</span></label>
+                            <input type="date" name="companions[{{ $i }}][date_of_birth]" class="{{ $fieldClass('companions.'.$i.'.date_of_birth') }}" value="{{ $person['date_of_birth'] ?? '' }}" max="{{ today()->subDay()->format('Y-m-d') }}">
+                        </div>
+                        <div>
+                            <label>Loại giấy tờ</label>
+                            <select name="companions[{{ $i }}][document_type]" class="{{ $fieldClass('companions.'.$i.'.document_type') }}">
+                                <option value="">— Không có —</option>
+                                @foreach (\App\Models\StayGuest::documentTypes() as $value => $label)
+                                    <option value="{{ $value }}" @selected(($person['document_type'] ?? '') === $value)>{{ $label }}</option>
+                                @endforeach
+                            </select>
+                        </div>
+                        <div>
+                            <label>Số giấy tờ</label>
+                            <input type="text" name="companions[{{ $i }}][document_number]" class="{{ $fieldClass('companions.'.$i.'.document_number') }}" value="{{ $person['document_number'] ?? '' }}" autocomplete="off">
+                        </div>
+                        <div>
+                            <label>Quốc tịch <span class="req">*</span></label>
+                            <input type="text" name="companions[{{ $i }}][nationality]" class="{{ $fieldClass('companions.'.$i.'.nationality') }}" value="{{ $person['nationality'] ?? 'Việt Nam' }}">
+                        </div>
+                        <div style="display:flex;align-items:flex-end;">
+                            <button type="button" class="btn btn-light" onclick="this.closest('.companion-row').remove()">Xóa dòng</button>
+                        </div>
+                    </div>
+                @endforeach
+            </div>
+            <button type="button" class="btn btn-light" onclick="addCompanionRow()"><i class="fa-solid fa-plus"></i> Thêm người đi cùng</button>
+
             <label class="check" style="margin-top:14px;">
                 <input type="checkbox" name="name_mismatch_confirmed" value="1" @checked(old('name_mismatch_confirmed'))>
                 Người nhận phòng khác người đặt (đã xác minh với người đặt phòng).
@@ -132,6 +180,34 @@
                 <a href="{{ route('host.check-in.index') }}" class="btn btn-light">Hủy</a>
             </div>
         </form>
+
+        <script>
+            function addCompanionRow() {
+                const rows = document.getElementById('companion-rows');
+                const template = rows.querySelector('.companion-row');
+                const index = Date.now();
+                let row;
+                if (template) {
+                    row = template.cloneNode(true);
+                    row.querySelectorAll('input, select').forEach(function (field) {
+                        field.name = field.name.replace(/companions\[[^\]]+\]/, 'companions[' + index + ']');
+                        field.classList.remove('is-invalid');
+                        if (field.tagName === 'SELECT') { field.selectedIndex = 0; } else { field.value = field.name.endsWith('[nationality]') ? 'Việt Nam' : ''; }
+                    });
+                } else {
+                    row = document.createElement('div');
+                    row.className = 'companion-row grid';
+                    row.style.cssText = 'border:1px solid #E3E2DC;border-radius:10px;padding:12px;margin-bottom:10px;';
+                    row.innerHTML = '<div><label>Họ tên người đi cùng *</label><input type="text" class="form-control" name="companions[' + index + '][full_name]"></div>'
+                        + '<div><label>Ngày sinh *</label><input type="date" class="form-control" name="companions[' + index + '][date_of_birth]"></div>'
+                        + '<div><label>Loại giấy tờ</label><select class="form-control" name="companions[' + index + '][document_type]"><option value="">— Không có —</option><option value="cccd">CCCD</option><option value="passport">Hộ chiếu</option></select></div>'
+                        + '<div><label>Số giấy tờ</label><input type="text" class="form-control" name="companions[' + index + '][document_number]"></div>'
+                        + '<div><label>Quốc tịch *</label><input type="text" class="form-control" name="companions[' + index + '][nationality]" value="Việt Nam"></div>'
+                        + '<div style="display:flex;align-items:flex-end;"><button type="button" class="btn btn-light" onclick="this.closest(\'.companion-row\').remove()">Xóa dòng</button></div>';
+                }
+                rows.appendChild(row);
+            }
+        </script>
     @endif
 </div>
 @endsection

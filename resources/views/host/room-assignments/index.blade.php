@@ -54,8 +54,12 @@
                         <td>{{ $booking->guest_count }}</td>
                         <td style="white-space:nowrap;">{{ $booking->check_in_date->format('d/m/Y') }} - {{ $booking->check_out_date->format('d/m/Y') }}</td>
                         <td>
-                            {{ $booking->room?->room_code ?? '—' }}
-                            <div class="muted">{{ $booking->assigned_at ? 'đã chốt' : 'khách chọn khi đặt' }}</div>
+                            @if ($booking->assigned_at)
+                                {{ $booking->room?->room_code ?? '—' }}
+                            @else
+                                <span style="color:#8A2722;font-weight:700;">Chưa xếp phòng</span>
+                                <div class="muted">còn {{ (int) max(today()->diffInDays($booking->check_in_date, false), 0) }} ngày đến ngày nhận</div>
+                            @endif
                         </td>
                         <td>
                             @if ($booking->assigned_at)

@@ -251,6 +251,10 @@ Route::middleware('auth')->group(function () {
                     ->name('room-assignments.store')
                     ->missing(fn () => redirect()->route('host.room-assignments.index')->with('error', 'Đặt phòng không tồn tại.'));
 
+                Route::post('/room-assignments/{booking}/consolidate', [RoomAssignmentController::class, 'consolidate'])
+                    ->name('room-assignments.consolidate')
+                    ->missing(fn () => redirect()->route('host.room-assignments.index')->with('error', 'Đặt phòng không tồn tại.'));
+
                 Route::get('/room-status', [RoomStatusController::class, 'index'])->name('room-status.index');
 
                 Route::get('/room-status/{room}', [RoomStatusController::class, 'show'])

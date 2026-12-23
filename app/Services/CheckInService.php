@@ -36,6 +36,19 @@ class CheckInService
                 'recorded_by_user_id' => $staff->id,
             ]);
 
+            foreach ($guest['companions'] ?? [] as $person) {
+                $booking->stayGuests()->create([
+                    'full_name' => $person['full_name'],
+                    'date_of_birth' => $person['date_of_birth'],
+                    'document_type' => $person['document_type'] ?? null,
+                    'document_number' => $person['document_number'] ?? null,
+                    'document_last4' => filled($person['document_number'] ?? null) ? substr($person['document_number'], -4) : null,
+                    'nationality' => $person['nationality'],
+                    'is_primary' => false,
+                    'recorded_by_user_id' => $staff->id,
+                ]);
+            }
+
             $booking->update([
                 'status' => BookingStatus::CheckedIn->value,
                 'checked_in_at' => now(),

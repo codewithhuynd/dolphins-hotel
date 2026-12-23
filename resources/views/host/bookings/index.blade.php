@@ -116,15 +116,44 @@
         </div>
     </div>
 
-    @foreach($attention as $item)
-        <div style="padding:12px 16px;background:#FBF6EC;border-left:4px solid #D4BC8A;border-radius:8px;margin-bottom:12px;color:#7A5A12;">
-            <strong>{{ $item['title'] }}:</strong>
-            @foreach($item['bookings'] as $attentionBooking)
-                <a href="{{ route($item['route'], $attentionBooking) }}" style="color:#7A5A12;font-weight:700;">{{ $attentionBooking->booking_code }}</a>@if(!$loop->last), @endif
-            @endforeach
-            <div style="font-size:.85rem;margin-top:2px;">{{ $item['hint'] }}</div>
+    <div class="table-wrapper" style="padding:16px;margin-bottom:18px;overflow:visible;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+            <strong style="color:#1C3557;font-size:1.05rem;">Việc cần làm</strong>
+            @if($activeTask)
+                <a href="{{ route('host.bookings.index') }}" style="color:#1C3557;font-size:13px;">Bỏ lọc</a>
+            @endif
         </div>
-    @endforeach
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;">
+            @foreach($tasks as $task)
+                @php $isActive = $activeTask === $task['key']; $urgent = $task['count'] > 0 && in_array($task['key'], ['unassigned', 'overdue'], true); @endphp
+                <a href="{{ route('host.bookings.index', ['task' => $task['key']]) }}"
+                   style="display:block;padding:12px 14px;border-radius:10px;text-decoration:none;border:2px solid {{ $isActive ? '#1C3557' : '#E3E2DC' }};background:{{ $urgent ? '#FBF6EC' : '#FBFAF6' }};color:#23272E;">
+                    <div style="font-size:1.6rem;font-weight:700;color:{{ $urgent ? '#7A5A12' : '#1C3557' }};">{{ $task['count'] }}</div>
+                    <div style="font-size:13px;font-weight:600;">{{ $task['title'] }}</div>
+                </a>
+            @endforeach
+        </div>
+
+        @if($unassignedSoon->isNotEmpty())
+            <div style="margin-top:12px;font-size:13px;color:#7A5A12;">
+                <strong>Cần xếp phòng sớm:</strong>
+                @foreach($unassignedSoon as $soon)
+                    <a href="{{ route('host.room-assignments.show', $soon) }}" style="color:#7A5A12;font-weight:700;">{{ $soon->booking_code }}</a>
+                    ({{ $soon->roomTypeLabel() }}, nhận {{ $soon->check_in_date->format('d/m') }})@if(!$loop->last), @endif
+                @endforeach
+            </div>
+        @endif
+
+        @if($overdueStays->isNotEmpty())
+            <div style="margin-top:8px;font-size:13px;color:#8A2722;">
+                <strong>Khách ở quá hạn trả phòng:</strong>
+                @foreach($overdueStays as $overdue)
+                    <a href="{{ route('host.bookings.show', $overdue) }}" style="color:#8A2722;font-weight:700;">{{ $overdue->booking_code }}</a>@if(!$loop->last), @endif
+                @endforeach
+                <div style="margin-top:2px;">Làm thủ tục check-out (thu thêm phụ thu nếu có) để phòng được dọn cho khách kế tiếp.</div>
+            </div>
+        @endif
+    </div>
 
     @if(session('success'))
         <div class="alert-success">
@@ -227,6 +256,11 @@
                     <td>
                         <div class="actions">
 
+                            @if($booking->status === 'confirmed' && ! $booking->assigned_at)
+                                <a href="{{ route('host.room-assignments.show', $booking) }}" class="btn-view" style="background:#1C3557;color:#fff;margin-right:6px;">
+                                    <i class="fa-solid fa-key" aria-hidden="true"></i> Xếp phòng
+                                </a>
+                            @endif
                             <a href="{{ route('host.bookings.show', $booking) }}"
                                class="btn-view">
                                 <i class="fa-solid fa-eye" aria-hidden="true"></i> Xem chi tiết

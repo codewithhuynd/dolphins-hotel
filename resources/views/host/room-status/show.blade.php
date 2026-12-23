@@ -24,6 +24,10 @@
         <div class="alert alert-success">{{ session('success') }}</div>
     @endif
 
+    @if (session('warning'))
+        <div class="alert alert-warning">{{ session('warning') }}</div>
+    @endif
+
     @if ($errors->any())
         <div class="alert alert-error">
             <strong>Chưa cập nhật được trạng thái:</strong>
@@ -60,12 +64,18 @@
             </div>
         @endif
 
+        @if ($room->status === 'maintenance' && $upcoming->isNotEmpty())
+            <div class="alert alert-warning" style="margin-bottom:10px;">
+                Phòng đang bảo trì nhưng còn {{ $upcoming->count() }} đặt phòng sắp tới đã xếp vào phòng này. Bấm "Xếp lại" để chuyển từng đặt phòng sang phòng khác cùng loại.
+            </div>
+        @endif
+
         @if ($upcoming->isEmpty())
             <p class="muted" style="margin:0;">Không có đặt phòng hợp lệ nào sắp tới.</p>
         @else
             <div class="table-wrap">
                 <table>
-                    <thead><tr><th>Mã đặt phòng</th><th>Khách</th><th>Nhận phòng</th><th>Trả phòng</th><th>Trạng thái</th></tr></thead>
+                    <thead><tr><th>Mã đặt phòng</th><th>Khách</th><th>Nhận phòng</th><th>Trả phòng</th><th>Trạng thái</th><th></th></tr></thead>
                     <tbody>
                         @foreach ($upcoming as $booking)
                             <tr>
@@ -74,6 +84,11 @@
                                 <td>{{ $booking->check_in_date->format('d/m/Y') }}</td>
                                 <td>{{ $booking->check_out_date->format('d/m/Y') }}</td>
                                 <td>{{ $booking->displayStatusLabel() }}</td>
+                                <td>
+                                    @if ($booking->status === 'confirmed')
+                                        <a href="{{ route('host.room-assignments.show', $booking) }}" class="btn btn-light" style="padding:5px 10px;font-size:.8rem;">Xếp lại</a>
+                                    @endif
+                                </td>
                             </tr>
                         @endforeach
                     </tbody>

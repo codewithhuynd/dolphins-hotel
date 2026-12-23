@@ -279,30 +279,57 @@ class Booking extends Model
         };
     }
 
+    /**
+     * QĐ10 - Phòng có xếp được cho đặt phòng này không (null = phù hợp).
+     *
+     * - Chỉ xếp cho đơn đã xác nhận (đã đặt cọc), đúng loại phòng khách đặt.
+     * - Không xếp phòng đang bảo trì.
+     * - Không trùng thời gian với đơn khác đã được xếp vào phòng đó (chuẩn nửa mở [nhận, trả)).
+     * - Phòng "Đang dọn" vẫn xếp được (kể cả nhận phòng hôm nay) vì sẽ dọn xong trước giờ nhận phòng.
+     * - Phòng "Có khách" chỉ xếp được khi khách hiện tại trả phòng trước ngày nhận phòng của đơn này.
+     */
     public function roomAssignmentProblem(Room $room): ?string
     {
+        if ($reason = $this->assignmentBlockReason()) {
+            return $reason;
+        }
+
         $code = 'Phòng '.$room->room_code;
-
-        if ($room->status === RoomStatus::Maintenance->value) {
-            return $code.' đang bảo trì, không thể phân bổ cho khách.';
-        }
-
-        if ($this->check_in_date->isToday() && in_array($room->status, [RoomStatus::Cleaning->value, RoomStatus::Occupied->value], true)) {
-            return $code.' đang ở trạng thái "'.$room->statusLabel().'", chưa sẵn sàng đón khách hôm nay.';
-        }
 
         if ((int) $room->room_type_id !== (int) $this->room_type_id) {
             return $code.' thuộc loại '.$room->room_name.', không đúng loại '.$this->roomTypeLabel().' khách đã đặt.';
         }
 
+        if ($room->status === RoomStatus::Maintenance->value) {
+            return $code.' đang bảo trì, không thể phân bổ cho khách.';
+        }
+
         $conflict = $room->bookings()
             ->overlapping($this->check_in_date->toDateString(), $this->check_out_date->toDateString())
             ->whereKeyNot($this->id)
+            ->orderBy('check_in_date')
             ->first();
 
         if ($conflict) {
             return $code.' đã có đặt phòng '.$conflict->booking_code.' trùng thời gian ('
                 .$conflict->check_in_date->format('d/m/Y').' - '.$conflict->check_out_date->format('d/m/Y').'). Vui lòng chọn phòng khác.';
+        }
+
+        if ($room->status === RoomStatus::Occupied->value) {
+            $current = $room->bookings()
+                ->where('status', BookingStatus::CheckedIn->value)
+                ->whereKeyNot($this->id)
+                ->orderByDesc('check_out_date')
+                ->first();
+
+            if (! $current && ! $this->check_in_date->isFuture()) {
+                return $code.' đang có khách, chưa sẵn sàng đón khách nhận phòng hôm nay.';
+            }
+
+            if ($current && $current->check_out_date->lt(today()) && ! $this->check_in_date->isFuture()) {
+                return $code.' đang có khách của đặt phòng '.$current->booking_code.' ở quá hạn trả phòng ('
+                    .$current->check_out_date->format('d/m/Y').'), chưa thể đón khách nhận phòng hôm nay.';
+            }
         }
 
         return null;

@@ -176,6 +176,28 @@ class Room extends Model
         return $this->bookings()->where('status', BookingStatus::CheckedIn->value)->latest('check_in_date')->first();
     }
 
+    /** Đơn gần nhất trả phòng này vào hoặc trước ngày $date (khách trước). */
+    public function previousBookingBefore(string $date, ?int $ignoreBookingId = null): ?Booking
+    {
+        return $this->bookings()
+            ->where('status', '!=', BookingStatus::Cancelled->value)
+            ->whereDate('check_out_date', '<=', $date)
+            ->when($ignoreBookingId, fn ($query) => $query->whereKeyNot($ignoreBookingId))
+            ->orderByDesc('check_out_date')
+            ->first();
+    }
+
+    /** Đơn sớm nhất nhận phòng này vào hoặc sau ngày $date (khách sau). */
+    public function nextBookingAfter(string $date, ?int $ignoreBookingId = null): ?Booking
+    {
+        return $this->bookings()
+            ->where('status', '!=', BookingStatus::Cancelled->value)
+            ->whereDate('check_in_date', '>=', $date)
+            ->when($ignoreBookingId, fn ($query) => $query->whereKeyNot($ignoreBookingId))
+            ->orderBy('check_in_date')
+            ->first();
+    }
+
     public function upcomingBookings(): Collection
     {
         return $this->bookings()
