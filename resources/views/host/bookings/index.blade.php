@@ -110,9 +110,6 @@
     <div class="page-header">
         <h1>Quản lý đặt phòng</h1>
         <div style="display:flex;gap:10px;flex-wrap:wrap;">
-        <a href="{{ route('host.bookings.index', ['status' => 'pending']) }}" class="btn-view" style="background:#FBF0D9;color:#7A5A12;padding:10px 16px;">
-            <i class="fa-solid fa-hourglass-half"></i> Chờ xác nhận ({{ $pendingCount }})
-        </a>
         <a href="{{ route('host.bookings.create') }}" class="btn-view" style="background:#1C3557;color:#fff;padding:10px 16px;">
             <i class="fa-solid fa-plus"></i> Tiếp nhận đặt phòng
         </a>
@@ -176,11 +173,9 @@
 
                 @php
                     [$bg, $color] = match ($booking->status) {
-                        'pending' => ['#FBF0D9', '#7A5A12'],
                         'awaiting_deposit' => ['#FBF0D9', '#7A5A12'],
                         'confirmed' => ['#E3F1E7', '#1F6B3A'],
                         'checked_in' => ['#E4EAF2', '#142844'],
-                        'checked_out' => ['#F5EEDF', '#856830'],
                         'completed' => ['#E4EAF2', '#142844'],
                         'cancelled' => ['#FBE7E5', '#8A2722'],
                         default => ['#F3F1EA', '#3F4651'],

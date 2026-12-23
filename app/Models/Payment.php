@@ -2,35 +2,42 @@
 
 namespace App\Models;
 
+use App\Enums\BookingStatus;
 use App\Enums\PaymentStatus;
-use App\Enums\PaymentType;
-use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Str;
 
+/**
+ * Khoản cọc của một đơn đặt phòng (mỗi đơn đúng một khoản).
+ * Tiền thực nhận (VNPay hoặc tại quầy) nằm ở payment_transactions.
+ *
+ * @property \Illuminate\Support\Carbon|null $deposit_deadline
+ * @property \Illuminate\Support\Carbon|null $paid_at
+ */
 class Payment extends Model
 {
     use HasFactory;
 
     protected $fillable = [
         'booking_id',
-        'type',
         'transaction_code',
-        'deposit_amount',
-        'payment_method',
+        'gateway_txn_ref',
+        'amount',
         'status',
         'paid_at',
-        'proof_image',
         'deposit_deadline',
     ];
 
     protected $casts = [
+        'amount' => 'float',
         'paid_at' => 'datetime',
         'deposit_deadline' => 'datetime',
     ];
 
     protected static function booted(): void
     {
+        // Dữ liệu tạo trực tiếp ở trạng thái "đã thanh toán" (seed, test) vẫn phải có giao dịch tiền tương ứng.
         static::saved(function (Payment $payment) {
             $justPaid = $payment->status === PaymentStatus::Paid->value
                 && ($payment->wasRecentlyCreated || $payment->wasChanged('status'));
@@ -49,13 +56,22 @@ class Payment extends Model
                 'transaction_code' => PaymentTransaction::generateCode(),
                 'booking_id' => $payment->booking_id,
                 'amount' => $amount,
-                'method' => $payment->payment_method === 'cash' ? PaymentTransaction::METHOD_CASH : PaymentTransaction::METHOD_BANKING,
+                'method' => $payment->booking->isWalkIn() ? PaymentTransaction::METHOD_CASH : PaymentTransaction::METHOD_VNPAY,
                 'status' => PaymentTransaction::STATUS_SUCCESS,
-                'note' => 'Xác nhận '.mb_strtolower($payment->displayTypeLabel()).' '.$payment->transaction_code.'.',
+                'note' => 'Thanh toán tiền cọc '.$payment->transaction_code.'.',
                 'recorded_by_user_id' => auth()->id(),
                 'recorded_at' => $payment->paid_at ?? now(),
             ]);
         });
+    }
+
+    public static function generateCode(): string
+    {
+        do {
+            $code = 'DEP-'.strtoupper(Str::random(10));
+        } while (static::where('transaction_code', $code)->exists());
+
+        return $code;
     }
 
     public function booking()
@@ -68,59 +84,36 @@ class Payment extends Model
         return $this->hasMany(PaymentTransaction::class);
     }
 
-    protected function amount(): Attribute
-    {
-        return Attribute::get(fn () => (float) $this->deposit_amount);
-    }
-
-    public function scopeDeposit($query)
-    {
-        return $query->where('type', PaymentType::Deposit->value);
-    }
-
-    public function scopeFinal($query)
-    {
-        return $query->where('type', PaymentType::Final->value);
-    }
-
-    public function isDeposit(): bool
-    {
-        return $this->type === PaymentType::Deposit->value;
-    }
-
-    public function isFinal(): bool
-    {
-        return $this->type === PaymentType::Final->value;
-    }
-
     public function isPaid(): bool
     {
         return $this->status === PaymentStatus::Paid->value;
     }
 
-    public function canReceiveProof(): bool
+    public function isUnpaid(): bool
     {
-        return in_array($this->status, PaymentStatus::awaitingProofValues(), true);
+        return $this->status === PaymentStatus::Unpaid->value;
     }
 
-    public function displayTypeLabel(): string
+    /** Còn trong thời gian giữ phòng để khách thanh toán (hoặc thanh toán lại). */
+    public function isHoldValid(): bool
     {
-        return PaymentType::tryFrom((string) $this->type)?->label() ?? 'Không xác định';
+        return $this->isUnpaid()
+            && $this->deposit_deadline?->isFuture()
+            && $this->booking?->hasStatus(BookingStatus::AwaitingDeposit);
+    }
+
+    public function secondsLeft(): int
+    {
+        return $this->deposit_deadline ? max((int) now()->diffInSeconds($this->deposit_deadline, false), 0) : 0;
+    }
+
+    public function vnpayTransaction(): ?PaymentTransaction
+    {
+        return $this->transactions()->where('method', PaymentTransaction::METHOD_VNPAY)->latest('recorded_at')->first();
     }
 
     public function displayStatusLabel(): string
     {
         return PaymentStatus::labelOf($this->status);
-    }
-
-    public function displayMethodLabel(): string
-    {
-        return match ($this->payment_method) {
-            'cash' => 'Tiền mặt',
-            'banking' => 'Chuyển khoản ngân hàng',
-            'momo' => 'Ví MoMo',
-            'vnpay' => 'VNPay',
-            default => 'Không xác định',
-        };
     }
 }

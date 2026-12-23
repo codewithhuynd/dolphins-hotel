@@ -31,6 +31,11 @@
     </div>
 
     <div class="card">
+        <h2>Thanh toán</h2>
+        <x-payment-summary :booking="$booking" />
+    </div>
+
+    <div class="card">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;">
             <h2 style="margin:0;">Khách lưu trú ({{ $booking->stayGuests->count() }} người)</h2>
             @if ($blockReason)

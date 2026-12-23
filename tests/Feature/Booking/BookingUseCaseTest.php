@@ -73,27 +73,30 @@ class BookingUseCaseTest extends TestCase
             ->assertSee('Tiền đặt cọc (30%)')
             ->assertSee('300,000 VND')
             ->assertSee('700,000 VND')
-            ->assertSee('Chờ xác nhận')
+            ->assertSee('VNPay')
+            ->assertSee('Đặt phòng và thanh toán')
             ->assertSee('value="confirm"', false);
 
         $this->assertSame(0, Booking::count());
     }
 
-    public function test_steps_9_to_11_confirm_creates_pending_booking_with_code(): void
+    /** Luồng mới: bấm "Đặt phòng và thanh toán" tạo đơn Chờ đặt cọc + khoản cọc rồi chuyển sang VNPay (không còn "Chờ xác nhận"). */
+    public function test_steps_9_to_11_confirm_creates_awaiting_deposit_booking_and_goes_to_vnpay(): void
     {
         $response = $this->submit('confirm');
 
         $booking = Booking::sole();
-        $response->assertRedirect(route('guest.bookings.show', $booking))
-            ->assertSessionHas('success', fn ($message) => str_contains($message, $booking->booking_code));
+        $response->assertRedirectContains(config('vnpay.url'))
+            ->assertRedirectContains('vnp_TxnRef='.$booking->booking_code.'-1');
 
         $this->assertMatchesRegularExpression('/^BK-[A-Z0-9]{8}$/', $booking->booking_code);
-        $this->assertSame('pending', $booking->status);
+        $this->assertSame('awaiting_deposit', $booking->status);
+        $this->assertNull($booking->room_id);
         $this->assertSame(1000000.0, (float) $booking->total_price);
         $this->assertSame(300000.0, (float) $booking->deposit_amount);
         $this->assertSame('0901234567', $booking->contact_phone);
         $this->assertSame($this->guest->id, $booking->user_id);
-        $this->assertSame(0, Payment::count());
+        $this->assertSame(300000.0, Payment::sole()->amount);
 
         $this->get(route('guest.bookings.show', $booking))->assertSee($booking->booking_code);
     }
@@ -174,7 +177,7 @@ class BookingUseCaseTest extends TestCase
             'room_id' => $this->room->id,
             'check_in_date' => now()->addDays(3)->toDateString(),
             'check_out_date' => now()->addDays(5)->toDateString(),
-            'status' => 'pending',
+            'status' => 'awaiting_deposit',
         ]);
 
         $this->submit('confirm')->assertSessionHasErrors('room');

@@ -86,7 +86,7 @@ class BookingCancellationTest extends TestCase
     {
         $host = User::factory()->create(['role' => 'host']);
         $room = Room::factory()->create(['status' => 'occupied']);
-        $booking = Booking::factory()->create(['room_id' => $room->id, 'status' => 'pending']);
+        $booking = Booking::factory()->create(['room_id' => $room->id, 'status' => 'awaiting_deposit']);
 
         $this->actingAs($host)
             ->post(route('host.bookings.cancel', $booking), ['reason' => 'Khách yêu cầu huỷ'])

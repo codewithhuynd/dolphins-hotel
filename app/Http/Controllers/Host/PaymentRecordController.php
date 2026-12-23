@@ -38,7 +38,6 @@ class PaymentRecordController extends Controller
             ->with(['user', 'room'])
             ->select('bookings.*')
             ->selectRaw(self::PAID_SUM_SQL.' as paid_sum')
-            ->where('status', '!=', BookingStatus::Pending->value)
             ->when($keyword !== '', function (Builder $query) use ($keyword) {
                 $like = '%'.$keyword.'%';
 

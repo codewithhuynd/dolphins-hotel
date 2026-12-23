@@ -9,13 +9,13 @@ class ExpireStaleBookings extends Command
 {
     protected $signature = 'bookings:expire';
 
-    protected $description = 'Tự huỷ booking pending quá hạn xác nhận và booking no-show';
+    protected $description = 'Tự hủy booking no-show (quá ngày trả phòng mà khách chưa nhận phòng)';
 
     public function handle(BookingExpiryService $service): int
     {
         $result = $service->run();
 
-        $this->info("Đã huỷ {$result['pending']} booking pending quá hạn và {$result['no_show']} booking no-show.");
+        $this->info("Đã hủy {$result['no_show']} booking no-show.");
 
         return self::SUCCESS;
     }

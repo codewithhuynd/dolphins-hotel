@@ -8,10 +8,12 @@ use App\Models\Room;
 use App\Models\User;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Concerns\InteractsWithVnpay;
 use Tests\TestCase;
 
 class BookingManagementUseCaseTest extends TestCase
 {
+    use InteractsWithVnpay;
     use RefreshDatabase;
 
     private User $guest;
@@ -88,10 +90,10 @@ class BookingManagementUseCaseTest extends TestCase
             ->assertSee('13/03/2099')
             ->assertSee('3 đêm')
             ->assertSee('600,000 VND x 3 đêm')
-            ->assertSee('1,800,000 VND')
-            ->assertSee('Tiền đặt cọc (30%)')
-            ->assertSee('540,000 VND')
-            ->assertSee('1,260,000 VND')
+            ->assertSee('1.800.000 VND')
+            ->assertSee('Tiền cọc (30%)')
+            ->assertSee('540.000 VND')
+            ->assertSee('Còn phải trả')
             ->assertSee('Chờ đặt cọc')
             ->assertSee('Vui lòng thanh toán tiền cọc');
     }
@@ -127,8 +129,9 @@ class BookingManagementUseCaseTest extends TestCase
 
         $this->assertSame($before, $this->getJson(route('guest.bookings.status', $this->booking))->json('version'));
 
-        $deposit = Payment::factory()->create(['booking_id' => $this->booking->id, 'type' => 'deposit', 'status' => 'pending', 'deposit_amount' => 540000]);
-        $this->actingAs($this->receptionist)->post(route('host.payments.confirm', $deposit), $this->confirmDepositData($deposit));
+        // Luồng mới: đơn chuyển "Đã xác nhận" khi VNPay báo thanh toán cọc thành công (không còn lễ tân duyệt minh chứng).
+        $deposit = Payment::factory()->create(['booking_id' => $this->booking->id, 'status' => 'unpaid', 'amount' => 540000, 'gateway_txn_ref' => 'BK-ABCD1234-1']);
+        $this->get(route('vnpay.ipn', $this->vnpayResult($deposit)))->assertJson(['RspCode' => '00']);
 
         $after = $this->actingAs($this->guest)->getJson(route('guest.bookings.status', $this->booking))
             ->assertJson(['status' => 'confirmed', 'status_label' => 'Đã xác nhận'])
@@ -228,7 +231,7 @@ class BookingManagementUseCaseTest extends TestCase
             ->assertSee('Bạn không đủ quyền truy cập');
 
         $this->actingAs($this->guest)->get(route('host.bookings.show', $this->booking))->assertForbidden();
-        $this->actingAs($this->guest)->post(route('host.bookings.confirm', $this->booking))->assertForbidden();
+        $this->actingAs($this->guest)->post(route('host.bookings.cancel', $this->booking), ['reason' => 'Thử hủy'])->assertForbidden();
         $this->actingAs($this->guest)->getJson(route('host.bookings.status', $this->booking))->assertForbidden();
     }
 

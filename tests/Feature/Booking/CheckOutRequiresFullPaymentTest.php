@@ -34,7 +34,7 @@ class CheckOutRequiresFullPaymentTest extends TestCase
             'check_out_date' => today()->addDay()->toDateString(),
         ]);
 
-        Payment::factory()->create(['booking_id' => $this->booking->id, 'type' => 'deposit', 'deposit_amount' => 300000, 'status' => 'paid']);
+        Payment::factory()->create(['booking_id' => $this->booking->id, 'amount' => 300000, 'status' => 'paid']);
     }
 
     private function checkOut()

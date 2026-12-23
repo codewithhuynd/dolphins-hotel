@@ -11,14 +11,6 @@
     $bookedAt = $booking->booked_at ? \Carbon\Carbon::parse($booking->booked_at) : null;
 
     $statusLabels = \App\Enums\BookingStatus::options();
-    $paymentStatusLabels = \App\Enums\PaymentStatus::options();
-
-    $paymentMethodLabels = [
-        'cash' => 'Tiền mặt',
-        'banking' => 'Chuyển khoản',
-        'momo' => 'MoMo',
-        'vnpay' => 'VNPay',
-    ];
 
     $roomStatusLabels = [
         'available' => 'Trống',
@@ -259,39 +251,12 @@
     @if(session('error') || $errors->any())
         <div class="alert-error">
             {{ session('error') }}
-            @if($errors->has('confirm') || $errors->has('reason'))
+            @if($errors->has('reason'))
                 <ul style="margin:6px 0 0; padding-left:18px;">
-                    @foreach(array_merge($errors->get('confirm'), $errors->get('reason')) as $message)
+                    @foreach($errors->get('reason') as $message)
                         <li>{{ $message }}</li>
                     @endforeach
                 </ul>
-            @endif
-        </div>
-    @endif
-
-    @if($booking->status === 'pending')
-        <div class="card" style="border-left:4px solid {{ $confirmationProblems ? '#A3302A' : '#1F6B3A' }};">
-            <h2>Kiểm tra trước khi xác nhận</h2>
-            @if($confirmationProblems)
-                <p style="margin:0 0 8px;color:#8A2722;font-weight:600;">Phiếu chưa thể xác nhận:</p>
-                <ul style="margin:0;padding-left:18px;color:#8A2722;">
-                    @foreach($confirmationProblems as $problem)
-                        <li>{{ $problem }}</li>
-                    @endforeach
-                </ul>
-                <p style="margin:10px 0 0;color:#5A626E;font-size:14px;">Bạn có thể từ chối yêu cầu ở mục Thao tác bên dưới (cần nhập lý do).</p>
-            @else
-                <ul style="margin:0;padding-left:18px;color:#1F6B3A;line-height:1.8;">
-                    <li>Ngày nhận phòng hợp lệ (chưa qua).</li>
-                    <li>Số khách ({{ $booking->guest_count }}) không vượt sức chứa phòng (tối đa {{ $booking->room?->capacity }}).</li>
-                    <li>Phòng không bảo trì và không trùng lịch với phiếu khác.</li>
-                </ul>
-                <p style="margin:10px 0 0;color:#3F4651;font-size:14px;">
-                    Sau khi xác nhận: phiếu chuyển sang <strong>Chờ đặt cọc</strong>, khách cần đặt cọc
-                    <strong>{{ number_format($booking->deposit_amount, 0, ',', '.') }} VND</strong>
-                    trong <strong>{{ config('hotel.deposit_deadline_hours', 24) }} giờ</strong>.
-                    Xác nhận <strong>không</strong> có nghĩa là khách đã thanh toán.
-                </p>
             @endif
         </div>
     @endif
@@ -533,12 +498,12 @@
         </div>
     </div>
 
-    @if(in_array($booking->status, ['checked_in', 'checked_out', 'completed'], true))
+    @if(in_array($booking->status, ['checked_in', 'completed'], true))
         <div class="card" id="charges">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
                 <h2 style="margin:0;">Dịch vụ phát sinh</h2>
                 <a href="{{ route('host.bookings.invoice', $booking) }}" target="_blank" class="btn-checkin" style="display:inline-block;text-decoration:none;padding:8px 14px;">
-                    {{ $booking->status === 'checked_in' ? 'Xem hóa đơn tạm tính' : 'Xem / in hóa đơn' }}
+                    {{ $booking->status === 'checked_in' ? 'Xem phiếu thanh toán tạm tính' : 'Xem / in phiếu thanh toán' }}
                 </a>
             </div>
 
@@ -611,61 +576,31 @@
     <div class="card">
         <h2>Thanh toán</h2>
 
-        @if($booking->payments->count())
-            @foreach($booking->payments as $payment)
-                <div style="border:1px solid #E3E2DC; border-radius:8px; padding:16px; margin-bottom:16px; background-color:#FBFAF6;">
-                    <h3 style="margin-top:0; margin-bottom:12px; font-size:0.85rem; letter-spacing:0.05em; color:#5A626E;">
-                        {{ $payment->displayTypeLabel() }}
-                    </h3>
+        <x-payment-summary :booking="$booking" />
 
-                    <div class="grid">
-                        <div class="field">
-                            <label>ID payment</label>
-                            <div class="value">#{{ $payment->id }}</div>
-                        </div>
-                        <div class="field">
-                            <label>Mã giao dịch</label>
-                            <div class="value">{{ $payment->transaction_code ?? '—' }}</div>
-                        </div>
-                        <div class="field">
-                            <label>Số tiền</label>
-                            <div class="value">{{ number_format($payment->deposit_amount, 0, ',', '.') }} VND</div>
-                        </div>
-                        <div class="field">
-                            <label>Phương thức</label>
-                            <div class="value">{{ $paymentMethodLabels[$payment->payment_method] ?? $payment->payment_method }}</div>
-                        </div>
-                        <div class="field">
-                            <label>Trạng thái</label>
-                            <div class="value">{{ $paymentStatusLabels[$payment->status] ?? $payment->status }}</div>
-                        </div>
-                        <div class="field">
-                            <label>Hạn thanh toán</label>
-                            <div class="value">
-                                {{ $payment->deposit_deadline ? \Carbon\Carbon::parse($payment->deposit_deadline)->format('d/m/Y H:i') : '—' }}
-                            </div>
-                        </div>
-                        <div class="field">
-                            <label>Đã thanh toán lúc</label>
-                            <div class="value">
-                                {{ $payment->paid_at ? \Carbon\Carbon::parse($payment->paid_at)->format('d/m/Y H:i') : '—' }}
-                            </div>
-                        </div>
-                        <div class="field">
-                            <label>Proof image</label>
-                            <div class="value">
-                                @if($payment->proof_image)
-                                    <a href="{{ route('files.payment-proof', $payment) }}" target="_blank" class="proof-link">Xem ảnh</a>
-                                @else
-                                    <span class="muted">—</span>
-                                @endif
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            @endforeach
-        @else
-            <p class="value muted">Chưa có bản ghi thanh toán.</p>
+        @if($booking->transactions->isNotEmpty())
+            <h3 style="margin:18px 0 8px;font-size:.85rem;letter-spacing:.05em;color:#5A626E;">Giao dịch đã nhận</h3>
+            <div style="overflow-x:auto;">
+                <table style="width:100%;border-collapse:collapse;font-size:.9rem;">
+                    <thead>
+                        <tr style="text-align:left;color:#5A626E;border-bottom:1px solid #E3E2DC;">
+                            <th style="padding:8px;">Thời điểm</th><th style="padding:8px;">Phương thức</th>
+                            <th style="padding:8px;">Mã tham chiếu</th><th style="padding:8px;text-align:right;">Số tiền</th><th style="padding:8px;">Người ghi</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach($booking->transactions->sortBy('recorded_at') as $transaction)
+                            <tr style="border-bottom:1px solid #F3F1EA;">
+                                <td style="padding:8px;">{{ $transaction->recorded_at->format('d/m/Y H:i') }}</td>
+                                <td style="padding:8px;">{{ $transaction->methodLabel() }}</td>
+                                <td style="padding:8px;">{{ $transaction->reference_code ?? '—' }}</td>
+                                <td style="padding:8px;text-align:right;font-weight:600;">{{ number_format((float) $transaction->amount, 0, ',', '.') }} VND</td>
+                                <td style="padding:8px;color:#5A626E;">{{ $transaction->recordedBy?->full_name ?? ($transaction->method === 'vnpay' ? 'Cổng VNPay' : '—') }}</td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
         @endif
     </div>
 
@@ -801,18 +736,6 @@
     <div class="card">
         <h2>Thao tác</h2>
         <div class="actions">
-            @if($booking->status === 'pending')
-                <form method="POST" action="{{ route('host.bookings.confirm', $booking) }}">
-                    @csrf
-                    <button type="submit" class="btn-confirm"
-                        @disabled($confirmationProblems)
-                        @if($confirmationProblems) style="opacity:.5;cursor:not-allowed;" title="Phiếu chưa đạt điều kiện xác nhận" @endif
-                        onclick="return confirm('Xác nhận phiếu {{ $booking->booking_code }}? Phiếu sẽ chuyển sang Chờ đặt cọc.')">
-                        Xác nhận đặt phòng
-                    </button>
-                </form>
-            @endif
-
             @if(in_array($booking->status, ['confirmed', 'awaiting_deposit'], true))
                 <a href="{{ route('host.check-in.show', $booking) }}" class="btn-checkin" style="display:inline-block;text-decoration:none;">Check-in</a>
             @endif
@@ -837,23 +760,21 @@
                 </form>
             @endif
 
-            @if(!in_array($booking->status, ['checked_out', 'cancelled', 'completed'], true))
+            @if(!in_array($booking->status, ['cancelled', 'completed'], true))
                 <form method="POST" action="{{ route('host.bookings.cancel', $booking) }}">
                     @csrf
 
-                    @if($booking->status !== 'pending')
-                        @include('partials.cancellation-settlement', [
-                            'booking' => $booking,
-                            'settlement' => $booking->cancellationSettlement(true),
-                            'byHotel' => true,
-                        ])
-                    @endif
+                    @include('partials.cancellation-settlement', [
+                        'booking' => $booking,
+                        'settlement' => $booking->cancellationSettlement(true),
+                        'byHotel' => true,
+                    ])
 
                     <div style="width:100%; margin-bottom:12px;">
                         <textarea
                             name="reason"
                             required
-                            placeholder="{{ $booking->status === 'pending' ? 'Nhập lý do từ chối yêu cầu...' : 'Nhập lý do hủy booking...' }}"
+                            placeholder="Nhập lý do hủy booking..."
                             style="
                                 width:100%;
                                 min-height:100px;
@@ -866,9 +787,9 @@
                     <button
                         type="submit"
                         class="btn-cancel"
-                        onclick="return confirm('{{ $booking->status === 'pending' ? 'Từ chối yêu cầu đặt phòng này?' : 'Xác nhận hủy booking này?' }}')"
+                        onclick="return confirm('Xác nhận hủy booking này?')"
                     >
-                        {{ $booking->status === 'pending' ? 'Từ chối yêu cầu' : 'Hủy booking' }}
+                        Hủy booking
                     </button>
                 </form>
             @endif

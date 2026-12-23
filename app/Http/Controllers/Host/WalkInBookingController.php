@@ -4,13 +4,13 @@ namespace App\Http\Controllers\Host;
 
 use App\Enums\BookingStatus;
 use App\Enums\PaymentStatus;
-use App\Enums\PaymentType;
 use App\Enums\UserRole;
 use App\Exceptions\RoomUnavailableException;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\StoreWalkInBookingRequest;
 use App\Models\Booking;
 use App\Models\Payment;
+use App\Models\PaymentTransaction;
 use App\Models\Room;
 use App\Models\RoomType;
 use App\Models\User;
@@ -22,7 +22,6 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Validator;
-use Illuminate\Support\Str;
 
 class WalkInBookingController extends Controller
 {
@@ -184,15 +183,30 @@ class WalkInBookingController extends Controller
 
     private function createDepositPayment(Booking $booking, bool $paid, int $deadlineHours): void
     {
-        Payment::create([
+        $payment = Payment::create([
             'booking_id' => $booking->id,
-            'type' => PaymentType::Deposit->value,
-            'transaction_code' => 'DEP-'.strtoupper(Str::random(10)),
-            'deposit_amount' => $booking->deposit_amount,
-            'payment_method' => $paid ? 'cash' : 'banking',
-            'status' => $paid ? PaymentStatus::Paid->value : PaymentStatus::Unpaid->value,
-            'paid_at' => $paid ? now() : null,
+            'transaction_code' => Payment::generateCode(),
+            'amount' => $booking->deposit_amount,
+            'status' => PaymentStatus::Unpaid->value,
             'deposit_deadline' => $paid ? null : now()->addHours($deadlineHours),
         ]);
+
+        if (! $paid) {
+            return;
+        }
+
+        // Khách nộp đủ cọc ngay tại quầy: ghi giao dịch tiền mặt rồi đánh dấu khoản cọc đã thanh toán.
+        $payment->transactions()->create([
+            'transaction_code' => PaymentTransaction::generateCode(),
+            'booking_id' => $booking->id,
+            'amount' => $payment->amount,
+            'method' => PaymentTransaction::METHOD_CASH,
+            'status' => PaymentTransaction::STATUS_SUCCESS,
+            'note' => 'Thu tiền cọc tại quầy khi tạo đặt phòng.',
+            'recorded_by_user_id' => Auth::id(),
+            'recorded_at' => now(),
+        ]);
+
+        $payment->update(['status' => PaymentStatus::Paid->value, 'paid_at' => now()]);
     }
 }

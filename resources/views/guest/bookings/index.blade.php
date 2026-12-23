@@ -84,7 +84,7 @@
                     $bStatusColor = 'text-ok bg-ok-soft border-ok-line';
                     } elseif(in_array($bStatus, ['cancelled'], true)) {
                     $bStatusColor = 'text-red-700 bg-red-50 border-red-200';
-                    } elseif(in_array($bStatus, ['checked_in', 'checked_out'], true)) {
+                    } elseif($bStatus === 'checked_in') {
                     $bStatusColor = 'text-navy bg-navy-soft border-blue-500/20';
                     }
                     @endphp
@@ -145,20 +145,14 @@
 
                 <span class="w-1.5 h-1.5 rounded-full bg-slate-400"></span>
 
-                @if($booking->status === 'pending')
-                <span>Chờ khách sạn xác nhận đơn đặt phòng của bạn.</span>
-
-                @elseif($booking->status === 'awaiting_deposit')
-                <span class="text-wait">Vui lòng tiến hành thanh toán tiền cọc để giữ chỗ.</span>
+                @if($booking->status === 'awaiting_deposit')
+                <span class="text-wait">Phòng đang được giữ: vui lòng thanh toán tiền cọc qua VNPay trước hạn chót.</span>
 
                 @elseif($booking->status === 'confirmed')
                 <span class="text-ok">Đơn đặt phòng đã được xác nhận chính thức.</span>
 
                 @elseif($booking->status === 'checked_in')
                 <span class="text-navy">Chúc bạn có một kỳ nghỉ tuyệt vời tại khách sạn.</span>
-
-                @elseif($booking->status === 'checked_out')
-                <span class="text-gold-text">Đã hoàn tất thủ tục trả phòng nghỉ dưỡng.</span>
 
                 @elseif($booking->status === 'completed')
                 <span class="text-ok">Đơn đặt phòng đã hoàn thành trọn vẹn.</span>
@@ -169,157 +163,13 @@
 
             </div>
 
-            @if($booking->depositPayment)
-
             <div class="mt-4 p-5 rounded-2xl bg-white border border-line">
-
-                @php $deposit = $booking->depositPayment; @endphp
-
-                <div class="flex flex-col sm:flex-row justify-between sm:items-center gap-3 mb-4">
-
-                    <h3 class="text-sm uppercase tracking-wider text-navy font-bold flex items-center gap-2">
-                        <span class="w-2 h-2 rounded-full bg-navy"></span>
-                        Khoản thanh toán đặt cọc
-                    </h3>
-
-                    @php
-                    $dStatus = $deposit->status;
-                    $dStatusClass = 'border-line text-charcoal bg-sand';
-
-                    if($dStatus === 'paid') $dStatusClass = 'border-ok-line text-ok bg-ok-soft';
-
-                    if($dStatus === 'pending') $dStatusClass = 'border-amber-500/20 text-wait bg-wait-soft';
-
-                    if($dStatus === 'expired') $dStatusClass = 'border-red-200 text-red-700 bg-red-50';
-                    @endphp
-
-                    <span class="text-[11px] uppercase font-bold tracking-wider px-3 py-1 rounded-lg border {{ $dStatusClass }}">
-                        {{ $deposit->displayStatusLabel() }}
-                    </span>
-
-                </div>
-
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs text-muted mb-4">
-
-                    <p>
-                        Số tiền cọc:
-                        <strong class="text-navy text-sm font-bold ml-1">
-                            {{ number_format($deposit->deposit_amount) }} VND
-                        </strong>
-                    </p>
-
-                    <p class="sm:text-right">
-                        Hạn chót thanh toán:
-                        <strong class="text-charcoal ml-1 font-medium">
-                            {{ $deposit->deposit_deadline?->format('d/m/Y H:i') ?? '—' }}
-                        </strong>
-                    </p>
-
-                </div>
-
-                @if($booking->status === 'awaiting_deposit' && $deposit->status === 'unpaid')
-
-                <div class="pt-2">
-
-                    <a href="{{ route('guest.payments.show', $deposit) }}"
-                        class="inline-block btn-shimmer bg-gradient-to-r from-navy to-navy-dark hover:from-navy hover:to-navy-dark text-white font-semibold text-xs px-5 py-2.5 rounded-xl shadow-md transition-all duration-300">
-
-                        Thanh toán cọc ngay
-
-                    </a>
-
-                </div>
-
-                @elseif($deposit->status === 'pending')
-
-                <p class="text-xs text-wait font-semibold">
-                    Đang chờ khách sạn xác nhận giao dịch thanh toán cọc.
-                </p>
-
-                @elseif($deposit->status === 'paid')
-
-                <p class="text-xs text-ok font-semibold">
-                    Bạn đã hoàn thành việc đóng tiền cọc an toàn.
-                </p>
-
-                @elseif($deposit->status === 'expired')
-
-                <p class="text-xs text-red-700 font-semibold">
-                    Liên kết thanh toán tiền đặt cọc đã hết thời hạn.
-                </p>
-
-                @endif
-
+                <h3 class="text-sm uppercase tracking-wider text-navy font-bold flex items-center gap-2 mb-3">
+                    <span class="w-2 h-2 rounded-full bg-navy"></span>
+                    Thanh toán
+                </h3>
+                <x-payment-summary :booking="$booking" :show-retry="true" />
             </div>
-
-            @endif
-
-            @if($booking->finalPayment)
-
-            <div class="mt-4 p-5 rounded-2xl bg-white border border-line">
-
-                @php $final = $booking->finalPayment; @endphp
-
-                <div class="flex flex-col sm:flex-row justify-between sm:items-center gap-3 mb-4">
-
-                    <h3 class="text-sm uppercase tracking-wider text-navy font-bold flex items-center gap-2">
-                        <span class="w-2 h-2 rounded-full bg-navy"></span>
-                        Khoản thanh toán còn lại
-                    </h3>
-
-                    @php
-                    $fStatus = $final->status;
-                    $fStatusClass = 'border-line text-charcoal bg-sand';
-
-                    if($fStatus === 'paid') $fStatusClass = 'border-ok-line text-ok bg-ok-soft';
-
-                    if($fStatus === 'pending') $fStatusClass = 'border-amber-500/20 text-wait bg-wait-soft';
-
-                    if($fStatus === 'expired') $fStatusClass = 'border-red-200 text-red-700 bg-red-50';
-                    @endphp
-
-                    <span class="text-[11px] uppercase font-bold tracking-wider px-3 py-1 rounded-lg border {{ $fStatusClass }}">
-                        {{ $final->displayStatusLabel() }}
-                    </span>
-
-                </div>
-
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs text-muted mb-4">
-
-                    <p>
-                        Số tiền còn lại:
-                        <strong class="text-navy text-sm font-bold ml-1">
-                            {{ number_format($final->deposit_amount) }} VND
-                        </strong>
-                    </p>
-
-                    <p class="sm:text-right">
-                        Hạn chót thanh toán:
-                        <strong class="text-charcoal ml-1 font-medium">
-                            {{ $final->deposit_deadline?->format('d/m/Y H:i') ?? '—' }}
-                        </strong>
-                    </p>
-
-                </div>
-
-                @if($booking->status === 'checked_out' && $final->status === 'unpaid')
-
-                <div class="pt-2">
-
-                    <a href="{{ route('guest.payments.show', $final) }}"
-                        class="inline-block btn-shimmer bg-gradient-to-r from-navy to-navy-dark hover:from-navy hover:to-navy-dark text-white font-semibold text-xs px-5 py-2.5 rounded-xl shadow-md transition-all duration-300">
-
-                        Thanh toán phần còn lại
-
-                    </a>
-
-                </div>
-
-                @endif
-
-            </div>
-
-            @endif
 
             @if($booking->canBeReviewed() && $booking->room)
 
@@ -338,7 +188,7 @@
 
             @endif
 
-            @if(!in_array($booking->status, ['checked_in', 'checked_out', 'completed', 'cancelled'], true))
+            @if(!in_array($booking->status, ['checked_in', 'completed', 'cancelled'], true))
 
             <div class="mt-6 pt-5 border-t border-line text-right">
 

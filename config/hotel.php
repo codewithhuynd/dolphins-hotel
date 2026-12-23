@@ -8,12 +8,13 @@ return [
 
     'refund_approval_threshold' => (int) env('HOTEL_REFUND_APPROVAL_THRESHOLD', 5000000),
 
-    'final_deadline_hours' => (int) env('HOTEL_FINAL_DEADLINE_HOURS', 24),
+    // Đặt online: phòng được giữ trong N phút chờ khách thanh toán cọc qua VNPay, quá hạn tự hủy.
+    'online_payment_hold_minutes' => (int) env('HOTEL_ONLINE_PAYMENT_HOLD_MINUTES', 15),
 
-    'max_pending_bookings_per_guest' => (int) env('HOTEL_MAX_PENDING_BOOKINGS_PER_GUEST', 3),
+    // Số đơn "Chờ đặt cọc" tối đa một khách được giữ cùng lúc.
+    'max_unpaid_bookings_per_guest' => (int) env('HOTEL_MAX_UNPAID_BOOKINGS_PER_GUEST', 3),
+
     'max_nights_online' => (int) env('HOTEL_MAX_NIGHTS_ONLINE', 30),
-
-    'pending_expire_hours' => (int) env('HOTEL_PENDING_EXPIRE_HOURS', 48),
 
     'free_cancellation_days' => (int) env('HOTEL_FREE_CANCELLATION_DAYS', 3),
 

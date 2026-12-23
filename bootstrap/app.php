@@ -28,6 +28,9 @@ return Application::configure(
 
         $middleware->web(append: [AuthenticateSession::class, EnsureAccountIsNotLocked::class]);
 
+        // IPN của VNPay gọi máy chủ-máy chủ, không có CSRF token.
+        $middleware->validateCsrfTokens(except: ['payments/vnpay/ipn']);
+
         $middleware->alias([
             'role' => EnsureUserHasRole::class,
         ]);

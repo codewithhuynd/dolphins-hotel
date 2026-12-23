@@ -11,22 +11,21 @@ class BookingExpiryTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_stale_pending_booking_is_auto_cancelled(): void
+    /**
+     * Trạng thái "Chờ xác nhận" đã bỏ: đơn online giữ chỗ tối đa N phút chờ VNPay rồi tự hủy (payments:expire-deposits).
+     * Lệnh bookings:expire chỉ còn xử lý no-show, không được đụng tới đơn đang chờ đặt cọc.
+     */
+    public function test_bookings_expire_leaves_holds_to_the_deposit_expiry_job(): void
     {
-        $stale = Booking::factory()->create(['status' => 'pending', 'booked_at' => now()->subHours(49)]);
-        $fresh = Booking::factory()->create(['status' => 'pending', 'booked_at' => now()->subHour()]);
-        $sameDay = Booking::factory()->create([
-            'status' => 'pending',
-            'booked_at' => now(),
-            'check_in_date' => today()->toDateString(),
-            'check_out_date' => today()->addDay()->toDateString(),
-        ]);
+        $holding = Booking::factory()->create(['status' => 'awaiting_deposit', 'booked_at' => now()->subHours(49)]);
+        Payment::factory()->create(['booking_id' => $holding->id, 'deposit_deadline' => now()->addMinutes(5)]);
 
         $this->artisan('bookings:expire')->assertSuccessful();
+        $this->assertSame('awaiting_deposit', $holding->fresh()->status);
 
-        $this->assertSame('cancelled', $stale->fresh()->status);
-        $this->assertSame('pending', $fresh->fresh()->status);
-        $this->assertSame('pending', $sameDay->fresh()->status);
+        $this->travel(6)->minutes();
+        $this->artisan('payments:expire-deposits')->assertSuccessful();
+        $this->assertSame('cancelled', $holding->fresh()->status);
     }
 
     public function test_confirmed_booking_past_checkout_is_marked_no_show(): void

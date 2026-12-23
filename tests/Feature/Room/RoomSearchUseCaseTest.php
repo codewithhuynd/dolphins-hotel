@@ -159,7 +159,7 @@ class RoomSearchUseCaseTest extends TestCase
 
     public function test_a5_qd04_rooms_with_overlapping_valid_bookings_are_hidden(): void
     {
-        $statuses = ['pending', 'awaiting_deposit', 'confirmed', 'checked_in'];
+        $statuses = ['awaiting_deposit', 'confirmed', 'checked_in'];
 
         foreach ($statuses as $status) {
             $room = Room::factory()->create(['room_name' => "Phòng {$status}"]);

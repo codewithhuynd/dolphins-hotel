@@ -11,8 +11,8 @@ class DatabaseSeeder extends Seeder
         $this->call([
             UserSeeder::class,
             RoomSeeder::class,
-            BookingSeeder::class,
-            ReviewSeeder::class,
+            // Đơn đặt phòng mẫu đủ mọi trạng thái của luồng mới, cọc VNPay/tại quầy, đánh giá, nội dung trang.
+            DemoDataSeeder::class,
         ]);
     }
 }

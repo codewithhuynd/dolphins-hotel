@@ -179,7 +179,7 @@ class Room extends Model
     public function upcomingBookings(): Collection
     {
         return $this->bookings()
-            ->whereIn('status', [BookingStatus::Pending->value, BookingStatus::AwaitingDeposit->value, BookingStatus::Confirmed->value])
+            ->whereIn('status', [BookingStatus::AwaitingDeposit->value, BookingStatus::Confirmed->value])
             ->whereDate('check_out_date', '>', today())
             ->orderBy('check_in_date')
             ->get();

@@ -31,7 +31,7 @@ class RoomStatusController extends Controller
 
         $rooms = Room::query()
             ->with(['roomType', 'statusChangedBy', 'bookings' => fn ($query) => $query
-                ->whereIn('status', [BookingStatus::CheckedIn->value, BookingStatus::Confirmed->value, BookingStatus::AwaitingDeposit->value, BookingStatus::Pending->value])
+                ->whereIn('status', [BookingStatus::CheckedIn->value, BookingStatus::Confirmed->value, BookingStatus::AwaitingDeposit->value])
                 ->whereDate('check_out_date', '>=', today())
                 ->orderBy('check_in_date')
                 ->with('user')])

@@ -15,12 +15,12 @@ class HostListFilterTest extends TestCase
     public function test_host_can_search_and_filter_bookings(): void
     {
         $host = User::factory()->create(['role' => 'host']);
-        $match = Booking::factory()->create(['booking_code' => 'BK-TIMTHAY1', 'status' => 'pending']);
-        $other = Booking::factory()->create(['booking_code' => 'BK-KHAC0002', 'status' => 'pending']);
+        $match = Booking::factory()->create(['booking_code' => 'BK-TIMTHAY1', 'status' => 'awaiting_deposit']);
+        $other = Booking::factory()->create(['booking_code' => 'BK-KHAC0002', 'status' => 'awaiting_deposit']);
         $cancelled = Booking::factory()->create(['booking_code' => 'BK-TIMTHAY2', 'status' => 'cancelled']);
 
         $this->actingAs($host)
-            ->get(route('host.bookings.index', ['q' => 'TIMTHAY', 'status' => 'pending']))
+            ->get(route('host.bookings.index', ['q' => 'TIMTHAY', 'status' => 'awaiting_deposit']))
             ->assertOk()
             ->assertSee($match->booking_code)
             ->assertDontSee($other->booking_code)
@@ -52,14 +52,15 @@ class HostListFilterTest extends TestCase
         $this->assertSame(16, $response->viewData('bookings')->total());
     }
 
-    public function test_host_can_filter_payments_by_type_and_status(): void
+    // Khoản cọc nay chỉ có một loại (bỏ loại "thanh toán cuối") nên chỉ còn lọc theo trạng thái.
+    public function test_host_can_filter_payments_by_status(): void
     {
         $host = User::factory()->create(['role' => 'host']);
         $paidDeposit = Payment::factory()->create(['status' => 'paid']);
         $unpaidDeposit = Payment::factory()->create(['status' => 'unpaid']);
 
         $this->actingAs($host)
-            ->get(route('host.payments.index', ['type' => 'deposit', 'status' => 'paid']))
+            ->get(route('host.payments.index', ['status' => 'paid']))
             ->assertOk()
             ->assertSee($paidDeposit->booking->booking_code)
             ->assertDontSee($unpaidDeposit->booking->booking_code);

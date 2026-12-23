@@ -33,7 +33,7 @@ class BookingFactory extends Factory
             'total_price' => 1000000,
             'deposit_amount' => 300000,
             'note' => null,
-            'status' => 'pending',
+            'status' => 'awaiting_deposit',
             'booked_at' => now(),
         ];
     }

@@ -11,6 +11,9 @@ class PaymentTransaction extends Model
 
     public const METHOD_BANKING = 'banking';
 
+    /** Thanh toán cọc online qua cổng VNPay (reference_code = vnp_TransactionNo). */
+    public const METHOD_VNPAY = 'vnpay';
+
     public const STATUS_SUCCESS = 'success';
 
     public const STATUS_REFUNDED = 'refunded';
@@ -24,6 +27,7 @@ class PaymentTransaction extends Model
         'reference_code',
         'status',
         'note',
+        'gateway_response',
         'idempotency_key',
         'recorded_by_user_id',
         'recorded_at',
@@ -31,8 +35,10 @@ class PaymentTransaction extends Model
 
     protected $casts = [
         'recorded_at' => 'datetime',
+        'gateway_response' => 'array',
     ];
 
+    /** Phương thức lễ tân ghi nhận tại quầy (VNPay chỉ do cổng thanh toán ghi). */
     public static function methodOptions(): array
     {
         return [
@@ -67,7 +73,10 @@ class PaymentTransaction extends Model
 
     public function methodLabel(): string
     {
-        return self::methodOptions()[$this->method] ?? 'Khác';
+        return match ($this->method) {
+            self::METHOD_VNPAY => 'VNPay',
+            default => self::methodOptions()[$this->method] ?? 'Khác',
+        };
     }
 
     public function statusLabel(): string

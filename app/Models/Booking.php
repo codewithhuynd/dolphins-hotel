@@ -4,7 +4,6 @@ namespace App\Models;
 
 use App\Enums\BookingStatus;
 use App\Enums\PaymentStatus;
-use App\Enums\PaymentType;
 use App\Enums\RoomStatus;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -108,14 +107,10 @@ class Booking extends Model
         return $this->hasMany(Payment::class);
     }
 
+    /** Khoản cọc duy nhất của đơn. */
     public function depositPayment()
     {
-        return $this->hasOne(Payment::class)->where('type', PaymentType::Deposit->value);
-    }
-
-    public function finalPayment()
-    {
-        return $this->hasOne(Payment::class)->where('type', PaymentType::Final->value);
+        return $this->hasOne(Payment::class);
     }
 
     public function transactions()
@@ -156,11 +151,13 @@ class Booking extends Model
             ->whereDate('check_out_date', '<', today());
     }
 
-    public function scopeUnreviewedDepositProof(Builder $query): Builder
+    /** Đơn đang giữ chỗ chờ thanh toán cọc (chưa quá hạn). */
+    public function scopeHoldingForDeposit(Builder $query): Builder
     {
         return $query->where('status', BookingStatus::AwaitingDeposit->value)
-            ->whereDate('check_in_date', '<=', today())
-            ->whereHas('depositPayment', fn (Builder $payment) => $payment->where('status', PaymentStatus::Pending->value));
+            ->whereHas('depositPayment', fn (Builder $payment) => $payment
+                ->where('status', PaymentStatus::Unpaid->value)
+                ->where('deposit_deadline', '>', now()));
     }
 
     public function isOverdueStay(): bool
@@ -208,19 +205,14 @@ class Booking extends Model
         return match ($this->status) {
             BookingStatus::Cancelled->value => 'Đặt phòng '.$this->booking_code.' đã được hủy trước đó.',
             BookingStatus::CheckedIn->value => 'Không thể hủy: khách đang trong thời gian lưu trú.',
-            BookingStatus::CheckedOut->value, BookingStatus::Completed->value => 'Không thể hủy: đặt phòng đã hoàn tất (khách đã trả phòng).',
+            BookingStatus::Completed->value => 'Không thể hủy: đặt phòng đã hoàn tất (khách đã trả phòng).',
             default => null,
         };
     }
 
     public function transferredAmount(): float
     {
-        $pendingProof = $this->payments()
-            ->where('status', PaymentStatus::Pending->value)
-            ->whereDoesntHave('transactions')
-            ->sum('deposit_amount');
-
-        return $this->paidAmount() + (float) $pendingProof;
+        return $this->paidAmount();
     }
 
     public function cancellationSettlement(bool $byHotel): array
@@ -247,32 +239,6 @@ class Booking extends Model
         return $this->user?->full_name ?? $this->contact_name;
     }
 
-    public function confirmationProblems(): array
-    {
-        $problems = [];
-        $type = $this->roomType;
-
-        if ($this->check_in_date->lt(today())) {
-            $problems[] = 'Ngày nhận phòng ('.$this->check_in_date->format('d/m/Y').') đã qua.';
-        }
-
-        if (! $type) {
-            $problems[] = 'Loại phòng của phiếu này không còn tồn tại.';
-
-            return $problems;
-        }
-
-        if ($this->guest_count > $type->capacity) {
-            $problems[] = "Số khách ({$this->guest_count}) vượt quá sức chứa của loại phòng {$type->name} (tối đa {$type->capacity} khách).";
-        }
-
-        if (! $type->hasAvailability($this->check_in_date->toDateString(), $this->check_out_date->toDateString(), $this->id)) {
-            $problems[] = 'Loại phòng '.$type->name.' đã hết phòng trong khoảng thời gian lưu trú này.';
-        }
-
-        return $problems;
-    }
-
     public function assignedBy()
     {
         return $this->belongsTo(User::class, 'assigned_by_user_id');
@@ -285,7 +251,7 @@ class Booking extends Model
 
     public function assignmentStatusLabel(): string
     {
-        if (in_array($this->status, [BookingStatus::CheckedIn->value, BookingStatus::CheckedOut->value, BookingStatus::Completed->value], true)) {
+        if (in_array($this->status, [BookingStatus::CheckedIn->value, BookingStatus::Completed->value], true)) {
             return 'Đã nhận phòng';
         }
 
@@ -306,7 +272,8 @@ class Booking extends Model
     {
         return match ($this->status) {
             BookingStatus::Cancelled->value => 'Đặt phòng '.$this->booking_code.' đã bị hủy, không thể phân phòng.',
-            BookingStatus::CheckedOut->value, BookingStatus::Completed->value => 'Đặt phòng '.$this->booking_code.' đã hoàn tất, không thể phân phòng.',
+            BookingStatus::AwaitingDeposit->value => 'Đặt phòng '.$this->booking_code.' chưa thanh toán cọc, chưa thể xếp phòng.',
+            BookingStatus::Completed->value => 'Đặt phòng '.$this->booking_code.' đã hoàn tất, không thể phân phòng.',
             BookingStatus::CheckedIn->value => 'Khách của đặt phòng '.$this->booking_code.' đã nhận phòng, không thể phân lại phòng.',
             default => null,
         };
@@ -365,7 +332,7 @@ class Booking extends Model
     {
         return match ($this->status) {
             BookingStatus::CheckedIn->value => null,
-            BookingStatus::CheckedOut->value, BookingStatus::Completed->value => 'Khách của đặt phòng '.$this->booking_code.' đã trả phòng. Thông tin lưu trú chỉ được xem, không cập nhật.',
+            BookingStatus::Completed->value => 'Khách của đặt phòng '.$this->booking_code.' đã trả phòng. Thông tin lưu trú chỉ được xem, không cập nhật.',
             default => 'Khách của đặt phòng '.$this->booking_code.' chưa check-in, chưa có thông tin lưu trú để cập nhật.',
         };
     }
@@ -381,9 +348,8 @@ class Booking extends Model
 
         $statusProblem = match ($this->status) {
             BookingStatus::Cancelled->value => 'Đặt phòng '.$code.' đã bị hủy, không thể check-in.',
-            BookingStatus::CheckedOut->value, BookingStatus::Completed->value => 'Đặt phòng '.$code.' đã hoàn tất, không thể check-in.',
+            BookingStatus::Completed->value => 'Đặt phòng '.$code.' đã hoàn tất, không thể check-in.',
             BookingStatus::CheckedIn->value => 'Khách của đặt phòng '.$code.' đã nhận phòng rồi.',
-            BookingStatus::Pending->value => 'Đặt phòng '.$code.' chưa được xác nhận, chưa thể check-in.',
             default => null,
         };
 
@@ -459,7 +425,6 @@ class Booking extends Model
     public function paymentBlockReason(): ?string
     {
         return match (true) {
-            $this->hasStatus(BookingStatus::Pending) => 'Phiếu đặt phòng chưa được xác nhận nên chưa thể thu tiền.',
             $this->hasStatus(BookingStatus::Cancelled) => 'Phiếu đặt phòng đã bị huỷ, không thể ghi nhận thanh toán.',
             $this->remainingToPay() <= 0 => 'Đặt phòng đã được thanh toán đủ, không còn khoản tiền cần thanh toán.',
             default => null,

@@ -34,7 +34,7 @@ class DemoDataSeederTest extends TestCase
         $guest = $this->prepare();
         $this->seed(DemoDataSeeder::class);
 
-        foreach ([BookingStatus::Pending, BookingStatus::AwaitingDeposit, BookingStatus::Confirmed, BookingStatus::CheckedIn, BookingStatus::Completed, BookingStatus::Cancelled] as $status) {
+        foreach ([BookingStatus::AwaitingDeposit, BookingStatus::Confirmed, BookingStatus::CheckedIn, BookingStatus::Completed, BookingStatus::Cancelled] as $status) {
             $this->assertTrue(Booking::where('status', $status->value)->exists(), $status->value);
         }
 
@@ -43,7 +43,13 @@ class DemoDataSeederTest extends TestCase
         $this->assertTrue($confirmed->contains(fn (Booking $booking) => $booking->assigned_at === null));
         $this->assertTrue(Booking::where('status', 'checked_in')->get()->contains(fn (Booking $booking) => $booking->remainingToPay() <= 0));
 
-        $this->assertTrue(Booking::where('status', 'pending')->get()->every(fn (Booking $booking) => $booking->confirmationProblems() === []));
+        // Luồng mới: đơn chờ cọc có khoản cọc chưa thanh toán; đơn online đã xác nhận có giao dịch VNPay; có đơn hệ thống tự hủy vì quá hạn.
+        $this->assertTrue(Booking::where('status', 'awaiting_deposit')->get()->every(fn (Booking $booking) => $booking->depositPayment?->isHoldValid()));
+        $this->assertTrue(Booking::where('status', 'confirmed')->where('source', 'online')->get()
+            ->every(fn (Booking $booking) => $booking->transactions()->where('method', 'vnpay')->exists()));
+        $this->assertTrue(Booking::where('status', 'confirmed')->whereNull('room_id')->exists(), 'Cần có đơn đã xác nhận nhưng chưa xếp phòng.');
+        $this->assertTrue(Booking::where('status', 'cancelled')->whereHas('cancellation', fn ($query) => $query->where('cancelled_by_type', 'system'))->exists());
+        $this->assertTrue(Booking::where('status', 'checked_in')->get()->every(fn (Booking $booking) => $booking->stayGuests()->count() === $booking->guest_count));
         $this->assertTrue(Booking::where('status', 'completed')->get()->every(fn (Booking $booking) => $booking->remainingToPay() <= 0));
 
         $this->assertTrue($guest->bookings()->exists());

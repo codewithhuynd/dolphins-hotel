@@ -12,7 +12,7 @@ class MoveProofsToPrivateDisk extends Command
 
     protected $description = 'Chuyển ảnh minh chứng cũ từ disk public sang disk riêng tư';
 
-    private const FOLDERS = ['payment_proofs', 'refund_proofs'];
+    private const FOLDERS = ['refund_proofs'];
 
     public function handle(): int
     {

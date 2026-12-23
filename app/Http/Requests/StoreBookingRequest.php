@@ -2,7 +2,6 @@
 
 namespace App\Http\Requests;
 
-use App\Enums\BookingStatus;
 use App\Models\Booking;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Carbon;
@@ -53,12 +52,12 @@ class StoreBookingRequest extends FormRequest
                     $validator->errors()->add('check_out_date', 'Mỗi lần đặt trực tuyến tối đa '.$maxNights.' đêm. Lưu trú dài hơn vui lòng liên hệ lễ tân.');
                 }
 
-                $maxPending = (int) config('hotel.max_pending_bookings_per_guest', 3);
-                $pending = Booking::where('user_id', $this->user()?->id)->where('status', BookingStatus::Pending->value)->count();
+                $maxUnpaid = (int) config('hotel.max_unpaid_bookings_per_guest', 3);
+                $unpaid = Booking::where('user_id', $this->user()?->id)->holdingForDeposit()->count();
 
-                if ($pending >= $maxPending) {
-                    $validator->errors()->add('room', 'Bạn đang có '.$pending.' yêu cầu đặt phòng chờ khách sạn xác nhận (tối đa '.$maxPending
-                        .'). Vui lòng chờ khách sạn xử lý hoặc hủy bớt yêu cầu trước khi đặt thêm.');
+                if ($unpaid >= $maxUnpaid) {
+                    $validator->errors()->add('room', 'Bạn đang có '.$unpaid.' đơn chờ thanh toán cọc (tối đa '.$maxUnpaid
+                        .'). Vui lòng thanh toán hoặc hủy bớt đơn trước khi đặt thêm.');
                 }
             },
         ];

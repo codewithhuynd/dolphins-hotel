@@ -160,8 +160,8 @@
     <div class="page-header">
 
         <div>
-            <h1>Quản lý thanh toán</h1>
-            <div class="sub-text">Theo dõi tất cả giao dịch thanh toán trong hệ thống</div>
+            <h1>Khoản cọc</h1>
+            <div class="sub-text">Theo dõi khoản cọc của các đơn (VNPay hoặc thu tại quầy)</div>
         </div>
 
         <div class="card">
@@ -189,7 +189,6 @@
         'action' => route('host.payments.index'),
         'placeholder' => 'Mã giao dịch, mã booking, tên khách, email...',
         'selects' => [
-            ['name' => 'type', 'label' => 'Loại', 'options' => $typeOptions],
             ['name' => 'status', 'label' => 'Trạng thái', 'options' => $statusOptions],
         ],
     ])
@@ -201,7 +200,6 @@
             <thead>
                 <tr>
                     <th>ID</th>
-                    <th>Loại</th>
                     <th>Mã đặt phòng</th>
                     <th>Khách hàng</th>
                     <th>Số tiền</th>
@@ -220,12 +218,6 @@
 
                     <td style="white-space:nowrap;"><strong>#{{ $payment->id }}</strong></td>
 
-                    <td>
-                        <span class="badge">
-                            {{ $payment->displayTypeLabel() }}
-                        </span>
-                    </td>
-
                     <td class="code">
                         {{ $payment->booking?->booking_code ?? '—' }}
                     </td>
@@ -235,13 +227,12 @@
                     </td>
 
                     <td class="amount" style="white-space:nowrap;">
-                        {{ number_format($payment->deposit_amount) }} VNĐ
+                        {{ number_format($payment->amount) }} VNĐ
                     </td>
 
                     <td>
-                        <span class="badge">
-                            {{ $payment->displayMethodLabel() }}
-                        </span>
+                        @php $methods = $payment->transactions->map->methodLabel()->unique()->implode(', '); @endphp
+                        <span class="badge">{{ $methods ?: '—' }}</span>
                     </td>
 
                     <td>
@@ -263,7 +254,7 @@
                 @empty
 
                 <tr>
-                    <td colspan="9" style="text-align:center;padding:40px;color:#5A626E;">
+                    <td colspan="8" style="text-align:center;padding:40px;color:#5A626E;">
                         Không có dữ liệu thanh toán.
                     </td>
                 </tr>

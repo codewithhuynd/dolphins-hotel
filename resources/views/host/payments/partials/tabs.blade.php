@@ -1,7 +1,7 @@
 <div class="tabs" style="display:flex;gap:6px;border-bottom:1px solid #E3E2DC;margin-bottom:18px;">
     @foreach ([
         'host.payments.bookings' => ['Thu tiền theo đặt phòng', 'fa-cash-register'],
-        'host.payments.index' => ['Khoản cọc & minh chứng chuyển khoản', 'fa-file-invoice-dollar'],
+        'host.payments.index' => ['Khoản cọc (VNPay / tại quầy)', 'fa-file-invoice-dollar'],
         'host.refunds.index' => ['Hoàn tiền', 'fa-rotate-left'],
     ] as $routeName => [$label, $icon])
         @php $active = request()->routeIs($routeName) || ($routeName === 'host.refunds.index' && request()->routeIs('host.refunds.*')); @endphp

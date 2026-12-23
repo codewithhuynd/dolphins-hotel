@@ -25,6 +25,9 @@
         <env name="DB_URL" value=""/>
         <env name="MAIL_MAILER" value="array"/>
         <env name="HOTEL_CHECK_EMAIL_DNS" value="false"/>
+        <env name="VNPAY_TMN_CODE" value="TESTTMN1"/>
+        <env name="VNPAY_HASH_SECRET" value="TESTHASHSECRETFORPHPUNITONLY0001"/>
+        <env name="VNPAY_URL" value="https://sandbox.vnpayment.vn/paymentv2/vpcpay.html"/>
         <env name="QUEUE_CONNECTION" value="sync"/>
         <env name="SESSION_DRIVER" value="array"/>
         <env name="PULSE_ENABLED" value="false"/>

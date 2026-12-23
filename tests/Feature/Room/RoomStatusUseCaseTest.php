@@ -294,7 +294,7 @@ class RoomStatusUseCaseTest extends TestCase
         $this->assertSame('occupied', $this->room->fresh()->status);
         $this->assertSame(1, $this->room->fresh()->floor);
 
-        Booking::where('booking_code', 'BK-STAY0001')->update(['status' => 'checked_out']);
+        Booking::where('booking_code', 'BK-STAY0001')->update(['status' => 'completed']);
 
         $this->actingAs($host)->put(route('host.rooms.update', $this->room), $form + ['status' => 'cleaning'])
             ->assertRedirect(route('host.rooms.index'));

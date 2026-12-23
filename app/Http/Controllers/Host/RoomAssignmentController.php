@@ -14,7 +14,7 @@ use Illuminate\Support\Facades\Log;
 
 class RoomAssignmentController extends Controller
 {
-    private const ASSIGNABLE = [BookingStatus::Pending->value, BookingStatus::AwaitingDeposit->value, BookingStatus::Confirmed->value];
+    private const ASSIGNABLE = [BookingStatus::Confirmed->value];
 
     public function index(Request $request)
     {

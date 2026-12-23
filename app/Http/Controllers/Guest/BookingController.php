@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Guest;
 
 use App\Enums\BookingStatus;
+use App\Enums\PaymentStatus;
 use App\Enums\UserRole;
 use App\Exceptions\CancellationRejectedException;
 use App\Exceptions\RoomUnavailableException;
@@ -10,9 +11,11 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\StoreBookingRequest;
 use App\Models\Booking;
 use App\Models\BookingCancellation;
+use App\Models\Payment;
 use App\Models\RoomType;
 use App\Services\BookingCancellationService;
 use App\Services\BookingPlacementService;
+use App\Services\VnpayService;
 use App\Support\BookingQuote;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -26,8 +29,7 @@ class BookingController extends Controller
             $bookings = Booking::with([
                 'room',
                 'roomType',
-                'depositPayment',
-                'finalPayment',
+                'depositPayment.transactions',
                 'cancellation',
                 'review',
             ])
@@ -49,9 +51,8 @@ class BookingController extends Controller
             $booking->load([
                 'room',
                 'roomType',
-                'depositPayment',
-                'finalPayment',
-                'payments',
+                'depositPayment.transactions',
+                'transactions',
                 'cancellation',
                 'review',
             ]);
@@ -91,7 +92,7 @@ class BookingController extends Controller
         ]);
     }
 
-    public function store(StoreBookingRequest $request, RoomType $roomType, BookingPlacementService $placement)
+    public function store(StoreBookingRequest $request, RoomType $roomType, BookingPlacementService $placement, VnpayService $vnpay)
     {
         $validated = $request->validated();
         $action = $request->input('action');
@@ -118,29 +119,51 @@ class BookingController extends Controller
         }
 
         try {
+            // Giữ chỗ: tạo đơn "Chờ đặt cọc" (chưa xếp phòng) + khoản cọc có hạn thanh toán, rồi chuyển sang VNPay.
             $booking = $placement->placeForType($roomType, $validated, [
                 'user_id' => Auth::id(),
-                'status' => BookingStatus::Pending->value,
-            ]);
+                'status' => BookingStatus::AwaitingDeposit->value,
+            ], fn (Booking $booking) => Payment::create([
+                'booking_id' => $booking->id,
+                'transaction_code' => Payment::generateCode(),
+                'amount' => $booking->deposit_amount,
+                'status' => PaymentStatus::Unpaid->value,
+                'deposit_deadline' => now()->addMinutes((int) config('hotel.online_payment_hold_minutes', 15)),
+            ]));
+
+            $paymentUrl = $vnpay->createPaymentUrl($booking->depositPayment()->firstOrFail(), $request->ip());
         } catch (RoomUnavailableException $exception) {
             return $backToForm->withInput()->withErrors(['room' => $exception->getMessage()]);
         } catch (\Throwable $exception) {
             Log::error('Tạo đặt phòng thất bại.', ['room_type_id' => $roomType->id, 'user_id' => Auth::id(), 'exception' => $exception]);
 
+            if (isset($booking)) {
+                return redirect()->route('guest.bookings.show', $booking)
+                    ->with('error', 'Đã giữ phòng cho đơn '.$booking->booking_code.' nhưng chưa mở được cổng VNPay. Vui lòng bấm "Thanh toán lại".');
+            }
+
             return $backToForm->withInput()
                 ->withErrors(['room' => 'Đặt phòng thất bại do lỗi hệ thống. Chưa có đặt phòng nào được tạo, vui lòng thử lại.']);
         }
 
-        notifyRole(UserRole::staffValues(), 'Yêu cầu đặt phòng mới', 'Khách '.Auth::user()->full_name.' vừa tạo booking #'.$booking->booking_code.'.', 'info', [
-            'booking_id' => $booking->id,
-            'booking_code' => $booking->booking_code,
-            'url' => route('host.bookings.index'),
-        ]);
+        return redirect()->away($paymentUrl);
+    }
 
-        return redirect()
-            ->route('guest.bookings.show', $booking)
-            ->with('success', "Đặt phòng thành công! Mã đặt phòng của bạn là {$booking->booking_code}. "
-                .'Đơn đang ở trạng thái "Chờ xác nhận"; khách sạn xác nhận xong bạn sẽ được thông báo để đặt cọc.');
+    /** "Thanh toán lại": tạo URL VNPay mới (vnp_TxnRef mới) khi đơn còn trong thời gian giữ phòng. */
+    public function pay(Request $request, Booking $booking, VnpayService $vnpay)
+    {
+        $this->ensureOwnBooking($booking);
+
+        $payment = $booking->depositPayment;
+
+        if (! $payment?->isHoldValid()) {
+            return redirect()->route('guest.bookings.show', $booking)
+                ->with('error', $booking->hasStatus(BookingStatus::AwaitingDeposit)
+                    ? 'Đã hết thời gian giữ phòng để thanh toán cọc cho đơn '.$booking->booking_code.'.'
+                    : 'Đơn '.$booking->booking_code.' không còn khoản cọc cần thanh toán.');
+        }
+
+        return redirect()->away($vnpay->createPaymentUrl($payment, $request->ip()));
     }
 
     public function showCancelForm(Booking $booking)
@@ -151,7 +174,7 @@ class BookingController extends Controller
             return redirect()->route('guest.bookings.index')->with('error', $reason);
         }
 
-        $booking->load(['room', 'depositPayment', 'finalPayment', 'cancellation']);
+        $booking->load(['room', 'roomType', 'depositPayment', 'cancellation']);
 
         return view('guest.bookings.cancel', compact('booking'));
     }

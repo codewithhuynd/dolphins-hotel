@@ -15,7 +15,7 @@ class DepositExpireTest extends TestCase
 
     public function test_overdue_deposit_payment_cancels_booking(): void
     {
-        $booking = $this->createBooking('pending', now()->subMinute());
+        $booking = $this->createBooking('awaiting_deposit', now()->subMinute());
 
         $this->artisan('payments:expire-deposits')->assertSuccessful();
 
@@ -64,9 +64,7 @@ class DepositExpireTest extends TestCase
 
         Payment::create([
             'booking_id' => $booking->id,
-            'type' => 'deposit',
-            'deposit_amount' => 150000,
-            'payment_method' => 'banking',
+            'amount' => 150000,
             'status' => 'unpaid',
             'deposit_deadline' => $deadline,
         ]);
@@ -74,18 +72,22 @@ class DepositExpireTest extends TestCase
         return $booking;
     }
 
-    public function test_overdue_deposit_with_submitted_proof_is_not_auto_cancelled(): void
+    /**
+     * Thay cho test "minh chứng chuyển khoản đã gửi thì không tự hủy": luồng mới không còn gửi minh chứng.
+     * Đơn tại quầy chưa nộp cọc cũng tự hủy khi quá hạn lễ tân đã chọn (24/48/72/168 giờ).
+     */
+    public function test_overdue_walk_in_deposit_is_auto_cancelled(): void
     {
-        $booking = Booking::factory()->create(['status' => 'awaiting_deposit']);
+        $booking = Booking::factory()->create(['status' => 'awaiting_deposit', 'source' => Booking::SOURCE_WALK_IN, 'assigned_at' => now()]);
         $payment = Payment::factory()->create([
             'booking_id' => $booking->id,
-            'status' => 'pending',
+            'status' => 'unpaid',
             'deposit_deadline' => now()->subHour(),
         ]);
 
         $this->artisan('payments:expire-deposits')->assertSuccessful();
 
-        $this->assertSame('awaiting_deposit', $booking->fresh()->status);
-        $this->assertSame('pending', $payment->fresh()->status);
+        $this->assertSame('cancelled', $booking->fresh()->status);
+        $this->assertSame('expired', $payment->fresh()->status);
     }
 }

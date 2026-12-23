@@ -38,8 +38,12 @@
         </strong></div>
         <div class="summary-row"><span>Số khách</span><strong>{{ $booking->guest_count }}</strong></div>
         <div class="summary-row"><span>Nhận phòng - trả phòng</span><strong>{{ $booking->check_in_date->format('d/m/Y') }} - {{ $booking->check_out_date->format('d/m/Y') }} ({{ $booking->nights() }} đêm)</strong></div>
-        <div class="summary-row"><span>Thanh toán</span><strong>Đã trả {{ number_format($booking->paidAmount(), 0, ',', '.') }} / cọc yêu cầu {{ number_format((float) $booking->deposit_amount, 0, ',', '.') }} VND</strong></div>
         <div class="summary-row"><span>Trạng thái</span><strong>{{ $booking->displayStatusLabel() }}</strong></div>
+    </div>
+
+    <div class="card">
+        <h2>Thanh toán</h2>
+        <x-payment-summary :booking="$booking" />
     </div>
 
     @if ($booking->checked_in_at)

@@ -141,9 +141,8 @@ class WalkInBookingUseCaseTest extends TestCase
         $this->assertSame(300000.0, (float) $booking->deposit_amount);
 
         $deposit = Payment::sole();
-        $this->assertSame('deposit', $deposit->type);
         $this->assertSame('unpaid', $deposit->status);
-        $this->assertSame(300000.0, (float) $deposit->deposit_amount);
+        $this->assertSame(300000.0, $deposit->amount);
         $this->assertNotNull($deposit->deposit_deadline);
 
         $this->get(route('host.bookings.show', $booking))
@@ -165,16 +164,27 @@ class WalkInBookingUseCaseTest extends TestCase
 
         $deposit = Payment::sole();
         $this->assertSame('paid', $deposit->status);
-        $this->assertSame('cash', $deposit->payment_method);
         $this->assertNotNull($deposit->paid_at);
+        // Phương thức nay nằm ở giao dịch tiền (payments không còn cột payment_method).
+        $this->assertSame('cash', $deposit->transactions()->sole()->method);
+        $this->assertSame(300000.0, $booking->paidAmount());
     }
 
-    public function test_unpaid_walk_in_deposit_can_be_confirmed_later_on_payments_page(): void
+    /** Màn duyệt minh chứng đã bỏ: lễ tân thu cọc sau tại trang "Thu tiền theo đặt phòng". */
+    public function test_unpaid_walk_in_deposit_can_be_collected_later_at_counter(): void
     {
         $this->submit('confirm');
-        $deposit = Payment::sole();
+        $booking = Booking::sole();
 
-        $this->post(route('host.payments.confirm', $deposit), $this->confirmDepositData($deposit))->assertSessionHas('success');
+        $this->post(route('host.payments.record.store', $booking), [
+            'amount' => 300000,
+            'method' => 'cash',
+            'received_confirmed' => '1',
+            'idempotency_key' => 'walk-in-later',
+            'action' => 'confirm',
+        ])->assertSessionHas('success');
+
+        $this->assertSame('paid', Payment::sole()->status);
 
         $this->assertSame('confirmed', Booking::sole()->status);
         $this->get(route('host.payments.index'))->assertOk()->assertSee('Trần Thị B');
@@ -262,7 +272,7 @@ class WalkInBookingUseCaseTest extends TestCase
             'room_id' => $this->room->id,
             'check_in_date' => now()->addDays(4)->toDateString(),
             'check_out_date' => now()->addDays(6)->toDateString(),
-            'status' => 'pending',
+            'status' => 'awaiting_deposit',
         ]);
 
         $message = 'Loại phòng Phòng Biển đã hết phòng trong khoảng thời gian này. Vui lòng chọn ngày khác hoặc loại phòng khác.';

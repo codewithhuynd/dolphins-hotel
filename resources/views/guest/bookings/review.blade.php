@@ -26,7 +26,7 @@ Xem lại đặt phòng - {{ $roomType->name }}
         <h1 class="font-serif-luxury form-title">Xem lại đặt phòng</h1>
 
         <p class="text-muted mb-8">
-            Vui lòng kiểm tra kỹ. Đơn đặt phòng <strong>chỉ được tạo khi bạn bấm "Xác nhận đặt phòng"</strong>.
+            Vui lòng kiểm tra kỹ. Đơn đặt phòng <strong>chỉ được tạo khi bạn bấm "Đặt phòng và thanh toán"</strong>.
         </p>
 
         <div class="grid sm:grid-cols-2 gap-4 mb-8 text-sm">
@@ -70,8 +70,9 @@ Xem lại đặt phòng - {{ $roomType->name }}
 
         <div class="mb-8 rounded-2xl border border-line bg-navy-soft p-4 text-sm text-navy leading-6">
             <i class="fa-solid fa-circle-info mr-1"></i>
-            Sau khi xác nhận, đơn ở trạng thái <strong>Chờ xác nhận</strong>. <strong>Bạn chưa phải thanh toán ngay</strong>:
-            khi khách sạn xác nhận đơn, bạn sẽ được thông báo để chuyển tiền cọc.
+            Bấm <strong>Đặt phòng và thanh toán</strong>, bạn được chuyển sang cổng <strong>VNPay</strong> để thanh toán tiền cọc.
+            Phòng được giữ trong <strong>{{ config('hotel.online_payment_hold_minutes', 15) }} phút</strong>; thanh toán thành công thì đơn
+            <strong>tự động được xác nhận</strong>, quá hạn chưa thanh toán thì đơn tự hủy.
         </div>
 
         <form method="POST" action="{{ route('guest.bookings.store', $roomType) }}">
@@ -88,8 +89,8 @@ Xem lại đặt phòng - {{ $roomType->name }}
                 </button>
 
                 <button type="submit" name="action" value="confirm" class="submit-btn btn-shimmer">
-                    <i class="fa-solid fa-check mr-2"></i>
-                    Xác nhận đặt phòng
+                    <i class="fa-solid fa-credit-card mr-2"></i>
+                    Đặt phòng và thanh toán
                 </button>
             </div>
         </form>

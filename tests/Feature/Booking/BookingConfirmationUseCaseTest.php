@@ -5,15 +5,27 @@ namespace Tests\Feature\Booking;
 use App\Mail\BookingConfirmedMail;
 use App\Models\Booking;
 use App\Models\Payment;
+use App\Models\PaymentTransaction;
 use App\Models\Room;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Route;
+use Tests\Concerns\InteractsWithVnpay;
 use Tests\TestCase;
 
+/**
+ * UC "Xác nhận đặt phòng" theo luồng mới.
+ *
+ * Trước đây lễ tân bấm "Xác nhận" cho đơn "Chờ xác nhận", rồi khách mới đặt cọc. Theo nhận xét của giảng viên,
+ * bước này đã bỏ: đơn được XÁC NHẬN TỰ ĐỘNG khi VNPay báo thanh toán cọc thành công. Các kiểm tra trước khi
+ * xác nhận (ngày, sức chứa, trùng lịch, bảo trì) nay chạy ngay lúc khách giữ chỗ (QĐ01/QĐ03, xem BookingUseCaseTest).
+ * Mỗi test dưới đây thay cho một test cũ cùng mã bước/ngoại lệ.
+ */
 class BookingConfirmationUseCaseTest extends TestCase
 {
+    use InteractsWithVnpay;
     use RefreshDatabase;
 
     private User $guest;
@@ -35,16 +47,15 @@ class BookingConfirmationUseCaseTest extends TestCase
         $this->receptionist = User::factory()->create(['role' => 'receptionist', 'full_name' => 'Lễ Tân Mai']);
         $this->room = Room::factory()->create(['room_name' => 'Phòng Biển', 'capacity' => 2]);
 
-        $this->booking = Booking::factory()->create([
-            'booking_code' => 'BK-PENDING1',
+        $this->booking = $this->awaitingDepositBooking([
+            'booking_code' => 'BK-HOLD0001',
             'user_id' => $this->guest->id,
-            'room_id' => $this->room->id,
+            'room_type_id' => $this->room->room_type_id,
             'check_in_date' => '2026-12-20',
             'check_out_date' => '2026-12-22',
             'guest_count' => 2,
             'total_price' => 1000000,
             'deposit_amount' => 300000,
-            'status' => 'pending',
         ]);
     }
 
@@ -55,233 +66,161 @@ class BookingConfirmationUseCaseTest extends TestCase
         parent::tearDown();
     }
 
-    private function confirm(?User $as = null)
+    private function payByVnpay(array $overrides = [])
     {
-        return $this->actingAs($as ?? $this->receptionist)
-            ->from(route('host.bookings.show', $this->booking))
-            ->post(route('host.bookings.confirm', $this->booking));
+        return $this->get(route('vnpay.ipn', $this->vnpayResult($this->booking->depositPayment, $overrides)));
     }
 
-    private function otherBooking(array $attributes): Booking
+    /** Thay test_qd01_only_staff_can_confirm: không ai (kể cả lễ tân, chủ) xác nhận tay được nữa. */
+    public function test_qd01_nobody_confirms_manually_anymore(): void
     {
-        return Booking::factory()->create(array_merge([
-            'booking_code' => 'BK-OTHER001',
-            'room_id' => $this->room->id,
-            'check_in_date' => '2026-12-21',
-            'check_out_date' => '2026-12-23',
-            'status' => 'awaiting_deposit',
-        ], $attributes));
+        $this->assertFalse(Route::has('host.bookings.confirm'));
+
+        foreach ([$this->guest, $this->receptionist, User::factory()->create(['role' => 'host'])] as $user) {
+            $this->actingAs($user)->post('/host/bookings/'.$this->booking->id.'/confirm')->assertNotFound();
+        }
+
+        $this->assertSame('awaiting_deposit', $this->booking->fresh()->status);
     }
 
-    public function test_qd01_only_staff_can_confirm(): void
+    /** Thay test_step_2_list_offers_pending_filter_with_count: danh sách không còn lọc "Chờ xác nhận". */
+    public function test_step_2_list_has_no_pending_filter(): void
     {
-        $this->post(route('host.bookings.confirm', $this->booking))->assertRedirect(route('login'));
-        $this->confirm($this->guest)->assertForbidden();
-
-        $this->assertSame('pending', $this->booking->fresh()->status);
-    }
-
-    public function test_step_2_list_offers_pending_filter_with_count(): void
-    {
-        $this->otherBooking(['status' => 'confirmed', 'booking_code' => 'BK-DONE0001']);
-
         $this->actingAs($this->receptionist)->get(route('host.bookings.index'))
-            ->assertSee('Chờ xác nhận (1)')
-            ->assertSee(e(route('host.bookings.index', ['status' => 'pending'])), false);
+            ->assertOk()
+            ->assertDontSee('Chờ xác nhận')
+            ->assertSee('Chờ đặt cọc');
 
-        $this->get(route('host.bookings.index', ['status' => 'pending']))
-            ->assertSee('BK-PENDING1')
-            ->assertDontSee('BK-DONE0001');
+        $this->get(route('host.bookings.index', ['status' => 'pending']))->assertSessionHasErrors('status');
     }
 
-    public function test_steps_4_5_detail_shows_precheck_passed(): void
+    /** Thay test_steps_4_5_detail_shows_precheck_passed: trang chi tiết hiện tình trạng cọc thay cho bảng kiểm tra trước xác nhận. */
+    public function test_steps_4_5_detail_shows_deposit_status_instead_of_confirm_button(): void
     {
         $this->actingAs($this->receptionist)->get(route('host.bookings.show', $this->booking))
             ->assertOk()
-            ->assertSee('Kiểm tra trước khi xác nhận')
-            ->assertSee('Phòng không bảo trì và không trùng lịch với phiếu khác.')
-            ->assertSee('trong <strong>24 giờ</strong>', false)
-            ->assertSee('Xác nhận đặt phòng');
+            ->assertSee('Trạng thái cọc')
+            ->assertSee('Chưa thanh toán')
+            ->assertDontSee('Xác nhận đặt phòng')
+            ->assertDontSee('Kiểm tra trước khi xác nhận');
     }
 
-    public function test_steps_7_to_11_confirm_sets_awaiting_deposit_with_deadline_and_notifies_guest(): void
+    /** Thay test_steps_7_to_11: thanh toán cọc thành công -> "Đã xác nhận", báo khách và báo lễ tân xếp phòng. */
+    public function test_steps_7_to_11_vnpay_payment_confirms_and_notifies(): void
     {
-        $this->confirm()
-            ->assertRedirect(route('host.bookings.show', $this->booking))
-            ->assertSessionHas('success', fn ($message) => str_contains($message, 'Chờ đặt cọc')
-                && str_contains($message, '300.000 VND')
-                && str_contains($message, '09:00 14/12/2026')
-                && str_contains($message, 'Đã gửi email'));
+        $this->payByVnpay()->assertJson(['RspCode' => '00']);
 
         $booking = $this->booking->fresh();
-        $this->assertSame('awaiting_deposit', $booking->status);
-        $this->assertSame($this->receptionist->id, $booking->confirmed_by_user_id);
+        $this->assertSame('confirmed', $booking->status);
         $this->assertTrue($booking->confirmed_at->equalTo(now()));
+        $this->assertNull($booking->confirmed_by_user_id, 'Đơn do hệ thống tự xác nhận, không gắn nhân viên.');
+        $this->assertNull($booking->room_id, 'Xác nhận không tự xếp phòng; lễ tân xếp sau.');
 
-        $deposit = Payment::sole();
-        $this->assertSame('deposit', $deposit->type);
-        $this->assertSame(300000.0, (float) $deposit->deposit_amount);
-        $this->assertSame('unpaid', $deposit->status);
-        $this->assertTrue($deposit->deposit_deadline->equalTo(now()->addHours(24)));
-
-        $this->assertSame(1, $this->guest->notifications()->count());
-        Mail::assertSent(BookingConfirmedMail::class, fn (BookingConfirmedMail $mail) => $mail->hasTo('khach@example.com')
-            && $mail->deposit->is($deposit));
-
-        $this->get(route('host.bookings.show', $this->booking))
-            ->assertSee('Lễ Tân Mai')
-            ->assertSee('14/12/2026 09:00');
+        $this->assertSame('Đặt phòng đã được xác nhận', $this->guest->notifications()->first()->data['title']);
+        $this->assertSame('Đơn mới cần xếp phòng', $this->receptionist->notifications()->first()->data['title']);
     }
 
-    public function test_confirmation_email_contains_deposit_amount_and_deadline(): void
+    /** Thay test_confirmation_email_contains_deposit_amount_and_deadline: email gửi sau khi đã nhận cọc. */
+    public function test_confirmation_email_says_deposit_received(): void
     {
-        $this->confirm();
+        $this->payByVnpay();
 
-        $mail = new BookingConfirmedMail($this->booking->fresh(), Payment::sole());
+        Mail::assertSent(BookingConfirmedMail::class, function (BookingConfirmedMail $mail) {
+            $mail->assertSeeInHtml('BK-HOLD0001')
+                ->assertSeeInHtml('300.000 VND (đã nhận)')
+                ->assertSeeInHtml('700.000 VND (khi trả phòng)');
 
-        $mail->assertSeeInHtml('BK-PENDING1')
-            ->assertSeeInHtml('300.000 VND')
-            ->assertSeeInHtml('09:00 14/12/2026')
-            ->assertSeeInHtml('chưa được giữ chắc chắn')
-            ->assertSeeInHtml(route('guest.payments.show', Payment::sole()));
+            return $mail->hasTo('khach@example.com')
+                && $mail->envelope()->subject === 'Đặt phòng BK-HOLD0001 đã được xác nhận - đã nhận tiền cọc';
+        });
     }
 
-    public function test_a1_qd02_booking_no_longer_pending_cannot_be_confirmed(): void
+    /** Thay test_a1_qd02: đơn đã hủy (quá hạn) không được mở lại khi tiền về muộn. */
+    public function test_a1_cancelled_booking_is_not_reopened_by_late_payment(): void
     {
-        $this->booking->update(['status' => 'cancelled']);
+        $this->travel(16)->minutes();
+        $this->artisan('payments:expire-deposits');
 
-        $this->confirm()->assertSessionHas('error', 'Phiếu BK-PENDING1 đã được xử lý trước đó (trạng thái hiện tại: Đã hủy), không thể xác nhận.');
+        $this->payByVnpay()->assertJson(['RspCode' => '00']);
 
         $this->assertSame('cancelled', $this->booking->fresh()->status);
-        $this->assertSame(0, Payment::count());
-        Mail::assertNothingSent();
     }
 
-    public function test_a1_confirming_twice_does_not_create_second_deposit(): void
+    /** Thay test_a1_confirming_twice_does_not_create_second_deposit: VNPay gọi lặp không tạo giao dịch thứ hai. */
+    public function test_a1_repeated_callback_does_not_create_second_transaction(): void
     {
-        $this->confirm();
-        $this->confirm()->assertSessionHas('error', fn ($message) => str_contains($message, 'đã được xử lý'));
+        $this->payByVnpay()->assertJson(['RspCode' => '00']);
+        $this->payByVnpay()->assertJson(['RspCode' => '02']);
 
+        $this->assertSame(1, PaymentTransaction::count());
         $this->assertSame(1, Payment::count());
-        Mail::assertSentCount(1);
     }
 
-    public function test_a2_check_in_date_in_the_past_is_rejected(): void
+    /** Thay test_a2_check_in_date_in_the_past_is_rejected: kiểm tra ngày chạy khi giữ chỗ. */
+    public function test_a2_past_check_in_date_cannot_be_held(): void
     {
-        $this->booking->update(['check_in_date' => '2026-12-12', 'check_out_date' => '2026-12-14']);
+        $this->actingAs($this->guest)->post(route('guest.bookings.store', $this->room->roomType), [
+            'check_in_date' => '2026-12-12', 'check_out_date' => '2026-12-14', 'guest_count' => 1,
+            'contact_name' => 'Khách', 'contact_phone' => '0900000000', 'action' => 'confirm',
+        ])->assertSessionHasErrors('check_in_date');
 
-        $this->confirm()
-            ->assertSessionHas('error', 'Không thể xác nhận phiếu BK-PENDING1. Vui lòng kiểm tra:')
-            ->assertSessionHasErrors(['confirm' => 'Ngày nhận phòng (12/12/2026) đã qua.']);
-
-        $this->assertSame('pending', $this->booking->fresh()->status);
-        $this->assertSame(0, Payment::count());
+        $this->assertSame(1, Booking::count());
     }
 
-    public function test_a2_guest_count_over_current_room_capacity_is_rejected(): void
+    /** Thay test_a3_qd03_overlapping_booking_is_rejected: đơn đang giữ chỗ chiếm chỗ của loại phòng. */
+    public function test_a3_qd03_hold_blocks_overlapping_booking_of_same_type(): void
     {
-        $this->room->roomType->update(['capacity' => 1]);
-
-        $this->confirm()->assertSessionHasErrors(['confirm' => 'Số khách (2) vượt quá sức chứa của loại phòng Phòng Biển (tối đa 1 khách).']);
-        $this->assertSame('pending', $this->booking->fresh()->status);
+        $this->actingAs(User::factory()->create(['role' => 'guest']))->post(route('guest.bookings.store', $this->room->roomType), [
+            'check_in_date' => '2026-12-21', 'check_out_date' => '2026-12-23', 'guest_count' => 1,
+            'contact_name' => 'Khách khác', 'contact_phone' => '0900000001', 'action' => 'confirm',
+        ])->assertSessionHasErrors(['room' => 'Loại phòng Phòng Biển đã hết phòng trong khoảng thời gian này. Vui lòng chọn ngày khác hoặc loại phòng khác.']);
     }
 
-    public function test_a3_qd03_overlapping_booking_is_rejected(): void
+    /** Thay test_a3_cancelled_or_adjacent_bookings_do_not_block_confirmation. */
+    public function test_a3_cancelled_or_adjacent_bookings_do_not_block(): void
     {
-        $this->otherBooking([]);
+        $type = $this->room->roomType;
 
-        $this->confirm()->assertSessionHasErrors([
-            'confirm' => 'Loại phòng Phòng Biển đã hết phòng trong khoảng thời gian lưu trú này.',
-        ]);
+        $this->assertSame(1, $type->availableCount('2026-12-22', '2026-12-24'), 'Ngày trả phòng của đơn trước là ngày nhận của đơn sau.');
 
-        $this->assertSame('pending', $this->booking->fresh()->status);
-        $this->assertNull($this->booking->fresh()->confirmed_at);
-        Mail::assertNothingSent();
+        $this->booking->update(['status' => 'cancelled']);
+        $this->assertSame(1, $type->availableCount('2026-12-20', '2026-12-22'));
     }
 
-    public function test_a3_cancelled_or_adjacent_bookings_do_not_block_confirmation(): void
-    {
-        $this->otherBooking(['status' => 'cancelled']);
-        $this->otherBooking(['booking_code' => 'BK-NEXT0001', 'check_in_date' => '2026-12-22', 'check_out_date' => '2026-12-24']);
-
-        $this->confirm()->assertSessionHas('success');
-        $this->assertSame('awaiting_deposit', $this->booking->fresh()->status);
-    }
-
-    public function test_a4_maintenance_room_is_rejected(): void
-    {
-        $this->room->update(['status' => 'maintenance']);
-
-        $this->confirm()->assertSessionHasErrors(['confirm' => 'Loại phòng Phòng Biển đã hết phòng trong khoảng thời gian lưu trú này.']);
-        $this->assertSame('pending', $this->booking->fresh()->status);
-    }
-
-    public function test_detail_page_shows_problems_and_disables_confirm_button(): void
-    {
-        $this->room->update(['status' => 'maintenance']);
-
-        $this->actingAs($this->receptionist)->get(route('host.bookings.show', $this->booking))
-            ->assertSee('Phiếu chưa thể xác nhận:')
-            ->assertSee('Loại phòng Phòng Biển đã hết phòng trong khoảng thời gian lưu trú này.')
-            ->assertSee('title="Phiếu chưa đạt điều kiện xác nhận"', false)
-            ->assertSee('Từ chối yêu cầu');
-    }
-
-    public function test_a5_reject_request_records_reason_and_notifies_guest(): void
-    {
-        $this->actingAs($this->receptionist)
-            ->from(route('host.bookings.show', $this->booking))
-            ->post(route('host.bookings.cancel', $this->booking), ['reason' => ''])
-            ->assertSessionHasErrors(['reason' => 'Vui lòng nhập lý do.']);
-
-        $this->post(route('host.bookings.cancel', $this->booking), ['reason' => 'Phòng đang sửa điều hoà'])
-            ->assertSessionHas('success', 'Đã từ chối yêu cầu đặt phòng BK-PENDING1 và lưu lý do.');
-
-        $booking = $this->booking->fresh('cancellation');
-        $this->assertSame('cancelled', $booking->status);
-        $this->assertSame('Phòng đang sửa điều hoà', $booking->cancellation->reason);
-        $this->assertSame($this->receptionist->id, $booking->cancellation->cancelled_by_user_id);
-        $this->assertSame('Yêu cầu đặt phòng bị từ chối', $this->guest->notifications()->first()->data['title']);
-    }
-
+    /** Thay test_a6_mail_failure_still_keeps_confirmation. */
     public function test_a6_mail_failure_still_keeps_confirmation(): void
     {
-        Mail::shouldReceive('to')->andThrow(new \RuntimeException('SMTP không phản hồi'));
+        Mail::shouldReceive('to')->andThrow(new \RuntimeException('SMTP lỗi'));
 
-        $this->confirm()->assertSessionHas('success', fn ($message) => str_contains($message, 'chưa gửi được email'));
+        $this->payByVnpay()->assertJson(['RspCode' => '00']);
 
-        $this->assertSame('awaiting_deposit', $this->booking->fresh()->status);
-        $this->assertSame(1, Payment::count());
-        $this->assertSame(1, $this->guest->notifications()->count());
+        $this->assertSame('confirmed', $this->booking->fresh()->status);
     }
 
+    /** Thay test_a7_database_error_keeps_previous_state: lỗi khi ghi nhận thì không đổi gì, IPN trả 99 để VNPay gọi lại. */
     public function test_a7_database_error_keeps_previous_state(): void
     {
-        Payment::creating(fn () => throw new \RuntimeException('Mất kết nối CSDL'));
+        PaymentTransaction::creating(fn () => throw new \RuntimeException('Mất kết nối CSDL'));
 
-        $this->confirm()->assertSessionHas('error', 'Xác nhận đặt phòng thất bại do lỗi hệ thống. Phiếu vẫn giữ trạng thái "Chờ xác nhận", vui lòng thử lại.');
+        $this->payByVnpay()->assertExactJson(['RspCode' => '99', 'Message' => 'Unknow error']);
 
-        $booking = $this->booking->fresh();
-        $this->assertSame('pending', $booking->status);
-        $this->assertNull($booking->confirmed_at);
-        $this->assertNull($booking->confirmed_by_user_id);
-        Mail::assertNothingSent();
+        PaymentTransaction::flushEventListeners();
+        $this->assertSame('awaiting_deposit', $this->booking->fresh()->status);
+        $this->assertSame('unpaid', $this->booking->depositPayment->fresh()->status);
     }
 
-    public function test_qd06_deadline_follows_hotel_policy_setting(): void
+    /** Thay test_qd06_deadline_follows_hotel_policy_setting: thời gian giữ chỗ online theo cấu hình. */
+    public function test_qd06_hold_time_follows_hotel_config(): void
     {
-        config(['hotel.deposit_deadline_hours' => 12]);
+        config(['hotel.online_payment_hold_minutes' => 30]);
+        $guest = User::factory()->create(['role' => 'guest']);
+        Room::factory()->ofType($this->room->roomType)->create();
 
-        $this->confirm();
+        $this->actingAs($guest)->post(route('guest.bookings.store', $this->room->roomType), [
+            'check_in_date' => '2026-12-20', 'check_out_date' => '2026-12-21', 'guest_count' => 1,
+            'contact_name' => 'Khách', 'contact_phone' => '0900000002', 'action' => 'confirm',
+        ]);
 
-        $this->assertTrue(Payment::sole()->deposit_deadline->equalTo(now()->addHours(12)));
-    }
-
-    public function test_host_can_also_confirm(): void
-    {
-        $host = User::factory()->create(['role' => 'host']);
-
-        $this->confirm($host)->assertSessionHas('success');
-        $this->assertSame($host->id, $this->booking->fresh()->confirmed_by_user_id);
+        $this->assertTrue(Booking::where('user_id', $guest->id)->sole()->depositPayment->deposit_deadline->equalTo(now()->addMinutes(30)));
     }
 }

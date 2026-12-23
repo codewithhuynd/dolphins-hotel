@@ -14,12 +14,10 @@ class PaymentFactory extends Factory
     {
         return [
             'booking_id' => Booking::factory(),
-            'type' => 'deposit',
             'transaction_code' => 'DEP-'.strtoupper(fake()->unique()->bothify('########')),
-            'deposit_amount' => 300000,
-            'payment_method' => 'banking',
+            'amount' => 300000,
             'status' => 'unpaid',
-            'deposit_deadline' => now()->addDay(),
+            'deposit_deadline' => now()->addMinutes(15),
         ];
     }
 }

@@ -32,7 +32,7 @@ class UserSeeder extends Seeder
         $host->markEmailAsVerified();
         $receptionist->markEmailAsVerified();
 
-        User::create([
+        $guests[] = User::create([
             'full_name' => 'Nguyen Van A',
             'email' => 'guest1@gmail.com',
             'password' => Hash::make('12345678'),
@@ -41,7 +41,7 @@ class UserSeeder extends Seeder
             'role' => 'guest',
         ]);
 
-        User::create([
+        $guests[] = User::create([
             'full_name' => 'Tran Thi B',
             'email' => 'guest2@gmail.com',
             'password' => Hash::make('12345678'),
@@ -49,5 +49,10 @@ class UserSeeder extends Seeder
             'birthday' => '2003-08-20',
             'role' => 'guest',
         ]);
+
+        // Tài khoản khách mẫu đã xác minh email để đăng nhập đặt phòng ngay.
+        foreach ($guests as $guest) {
+            $guest->markEmailAsVerified();
+        }
     }
 }

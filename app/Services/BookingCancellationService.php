@@ -51,7 +51,7 @@ class BookingCancellationService
             $booking->update(['status' => BookingStatus::Cancelled->value]);
 
             $booking->payments()
-                ->whereIn('status', [PaymentStatus::Unpaid->value, PaymentStatus::PendingCash->value])
+                ->where('status', PaymentStatus::Unpaid->value)
                 ->update(['status' => PaymentStatus::Expired->value]);
 
             return $cancellation;

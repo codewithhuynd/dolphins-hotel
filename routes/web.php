@@ -36,6 +36,7 @@ use App\Http\Controllers\Host\WalkInBookingController;
 use App\Http\Controllers\InvoiceController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\ProofFileController;
+use App\Http\Controllers\VnpayController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', [HomeController::class, 'index'])->name('home');
@@ -43,6 +44,10 @@ Route::get('/', [HomeController::class, 'index'])->name('home');
 Route::get('/rooms', [GuestRoomController::class, 'index'])->name('rooms.index');
 Route::get('/rooms/{room}', [GuestRoomController::class, 'legacyRoom'])->name('rooms.show');
 Route::get('/room-types/{roomType}', [GuestRoomController::class, 'show'])->name('room-types.show');
+
+// VNPay: Return URL (trình duyệt khách quay về) và IPN (máy chủ VNPay gọi, không cần đăng nhập).
+Route::get('/payments/vnpay/return', [VnpayController::class, 'return'])->name('vnpay.return');
+Route::get('/payments/vnpay/ipn', [VnpayController::class, 'ipn'])->name('vnpay.ipn');
 
 Route::get('/tra-cuu-dat-phong', [BookingLookupController::class, 'show'])->name('booking-lookup.show');
 Route::post('/tra-cuu-dat-phong', [BookingLookupController::class, 'search'])
@@ -101,9 +106,6 @@ Route::middleware('auth')->group(function () {
     Route::post('/notifications/read-all', [NotificationController::class, 'markAllAsRead'])->name('notifications.mark-all-read');
     Route::get('/notifications/unread-count', [NotificationController::class, 'unreadCount'])->name('notifications.unread-count');
 
-    Route::get('/files/payments/{payment}/proof', [ProofFileController::class, 'paymentProof'])
-        ->name('files.payment-proof');
-
     Route::get('/files/cancellations/{cancellation}/refund-proof', [ProofFileController::class, 'refundProof'])
         ->name('files.refund-proof');
 
@@ -155,11 +157,12 @@ Route::middleware('auth')->group(function () {
             Route::post('/my-bookings/{booking}/review', [GuestReviewController::class, 'store'])
                 ->name('guest.bookings.review');
 
+            Route::post('/bookings/{booking}/pay', [GuestBookingController::class, 'pay'])
+                ->middleware('throttle:20,1')
+                ->name('guest.bookings.pay');
+
             Route::get('/payments/{payment}', [GuestPaymentController::class, 'show'])
                 ->name('guest.payments.show');
-
-            Route::post('/payments/{payment}/upload-proof', [GuestPaymentController::class, 'uploadProof'])
-                ->name('guest.payments.upload-proof');
 
         });
 
@@ -178,9 +181,6 @@ Route::middleware('auth')->group(function () {
 
                 Route::get('/bookings/{booking}/status', [BookingController::class, 'status'])
                     ->name('bookings.status');
-
-                Route::post('/bookings/{booking}/confirm', [BookingController::class, 'confirm'])
-                    ->name('bookings.confirm');
 
                 Route::post('/bookings/{booking}/check-out', [BookingController::class, 'checkOut'])
                     ->name('bookings.check-out');
@@ -216,9 +216,6 @@ Route::middleware('auth')->group(function () {
                     ->name('refunds.request-approval');
 
                 Route::resource('payments', PaymentController::class)->only(['index', 'show']);
-
-                Route::post('/payments/{payment}/confirm', [PaymentController::class, 'confirm'])
-                    ->name('payments.confirm');
 
                 Route::get('/check-in', [CheckInController::class, 'index'])->name('check-in.index');
 
