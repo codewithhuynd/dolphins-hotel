@@ -50,7 +50,7 @@ class RoomSearchTest extends TestCase
         $guest = User::factory()->create(['role' => 'guest']);
 
         $this->actingAs($guest)->get(route('guest.bookings.create', [
-            'room' => $room,
+            'roomType' => $room->roomType,
             'check_in' => $checkIn,
             'check_out' => $checkOut,
         ]))
@@ -61,10 +61,9 @@ class RoomSearchTest extends TestCase
 
     private function createRoom(string $code): Room
     {
-        return Room::create([
+        return Room::factory()->create([
             'room_code' => $code,
             'room_name' => $code,
-            'description' => 'Phòng kiểm thử',
             'price' => 500000,
             'capacity' => 2,
             'status' => 'available',
@@ -79,6 +78,7 @@ class RoomSearchTest extends TestCase
             'booking_code' => 'BK-SEARCH-'.++$code,
             'user_id' => $userId,
             'room_id' => $roomId,
+            'room_type_id' => Room::find($roomId)->room_type_id,
             'check_in_date' => now()->addDays(4)->toDateString(),
             'check_out_date' => now()->addDays(6)->toDateString(),
             'guest_count' => 1,
@@ -99,9 +99,9 @@ class RoomSearchTest extends TestCase
 
         $this->get(route('rooms.index'))->assertOk()->assertDontSee('Phong Dang Bao Tri');
 
-        $this->actingAs($guest)->get(route('guest.bookings.create', $room))->assertRedirect(route('rooms.show', $room));
+        $this->actingAs($guest)->get(route('guest.bookings.create', $room->roomType))->assertRedirect(route('room-types.show', $room->roomType));
 
-        $this->actingAs($guest)->post(route('guest.bookings.store', $room), [
+        $this->actingAs($guest)->post(route('guest.bookings.store', $room->roomType), [
             'check_in_date' => today()->addDays(5)->toDateString(),
             'check_out_date' => today()->addDays(6)->toDateString(),
             'guest_count' => 1,
@@ -120,11 +120,11 @@ class RoomSearchTest extends TestCase
         $this->get('/?sort_price=abc')->assertOk();
     }
 
-    public function test_room_filter_capacity_four_means_four_or_more(): void
+    public function test_guest_filter_four_means_room_types_for_four_or_more(): void
     {
         Room::factory()->create(['capacity' => 2]);
         $big = Room::factory()->create(['capacity' => 6]);
 
-        $this->assertSame([$big->id], Room::filter(['capacity' => '4'])->pluck('id')->all());
+        $this->assertSame([$big->room_type_id], \App\Http\Controllers\Guest\RoomController::search(['guests' => '4'])->pluck('id')->all());
     }
 }

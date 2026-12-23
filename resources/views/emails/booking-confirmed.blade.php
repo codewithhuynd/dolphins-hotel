@@ -28,6 +28,7 @@
                                 <tr><td style="border-bottom:1px solid #E3E2DC; width:180px; color:#3F4651;">Mã đặt phòng</td><td style="border-bottom:1px solid #E3E2DC; font-weight:700;">{{ $bookingCode }}</td></tr>
                                 <tr><td style="border-bottom:1px solid #E3E2DC; color:#3F4651;">Phòng</td><td style="border-bottom:1px solid #E3E2DC; font-weight:700;">{{ $roomName }}</td></tr>
                                 <tr><td style="border-bottom:1px solid #E3E2DC; color:#3F4651;">Thời gian lưu trú</td><td style="border-bottom:1px solid #E3E2DC; font-weight:700;">{{ $checkIn }} - {{ $checkOut }} ({{ $guestCount }} khách)</td></tr>
+                                <tr><td style="border-bottom:1px solid #E3E2DC; color:#3F4651;">Giờ nhận / trả phòng</td><td style="border-bottom:1px solid #E3E2DC; font-weight:700;">Nhận từ {{ $checkInTime ?? '14:00' }} · Trả trước {{ $checkOutTime ?? '12:00' }}</td></tr>
                                 <tr><td style="border-bottom:1px solid #E3E2DC; color:#3F4651;">Tổng tiền</td><td style="border-bottom:1px solid #E3E2DC; font-weight:700;">{{ $totalPrice }}</td></tr>
                                 <tr><td style="border-bottom:1px solid #E3E2DC; color:#3F4651;">Tiền đặt cọc</td><td style="border-bottom:1px solid #E3E2DC; font-weight:700; color:#1F6B3A;">{{ $depositAmount }}{{ $depositPaid ? ' (đã nhận)' : '' }}</td></tr>
                                 @if($depositPaid)

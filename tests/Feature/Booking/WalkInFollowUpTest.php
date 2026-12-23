@@ -101,9 +101,9 @@ class WalkInFollowUpTest extends TestCase
 
         $this->walkIn();
 
-        $deposit = Payment::sole();
-        Mail::assertSent(BookingConfirmedMail::class, function (BookingConfirmedMail $mail) use ($customer, $deposit) {
-            $mail->assertSeeInHtml(route('guest.payments.show', $deposit));
+        $booking = Booking::sole();
+        Mail::assertSent(BookingConfirmedMail::class, function (BookingConfirmedMail $mail) use ($customer, $booking) {
+            $mail->assertSeeInHtml(route('guest.bookings.show', $booking));
 
             return $mail->hasTo($customer->email);
         });

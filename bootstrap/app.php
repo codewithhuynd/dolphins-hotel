@@ -23,10 +23,11 @@ return Application::configure(
     )
 
     ->withMiddleware(function (Middleware $middleware): void {
-
         $middleware->trustProxies(at: '*');
 
         $middleware->web(append: [AuthenticateSession::class, EnsureAccountIsNotLocked::class]);
+
+        $middleware->validateCsrfTokens(except: ['payments/vnpay/ipn']);
 
         $middleware->alias([
             'role' => EnsureUserHasRole::class,
@@ -34,7 +35,6 @@ return Application::configure(
     })
 
     ->withExceptions(function (Exceptions $exceptions): void {
-
         $exceptions->render(function (QueryException $exception, Request $request) {
             if (! $request->isMethod('post') || ! $request->is('login', 'register')) {
                 return null;

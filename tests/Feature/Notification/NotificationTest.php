@@ -8,10 +8,12 @@ use App\Notifications\SystemNotification;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Facades\Notification;
+use Tests\Concerns\InteractsWithVnpay;
 use Tests\TestCase;
 
 class NotificationTest extends TestCase
 {
+    use InteractsWithVnpay;
     use RefreshDatabase;
 
     public function test_guest_notification_uses_guest_booking_detail_link(): void
@@ -72,10 +74,9 @@ class NotificationTest extends TestCase
     {
         Notification::fake();
 
-        $host = User::factory()->create(['role' => 'host']);
-        $booking = Booking::factory()->create(['status' => 'pending']);
+        $booking = $this->awaitingDepositBooking();
 
-        $this->actingAs($host)->post(route('host.bookings.confirm', $booking));
+        $this->get(route('vnpay.ipn', $this->vnpayResult($booking->depositPayment)))->assertJson(['RspCode' => '00']);
 
         Notification::assertSentTo($booking->user, SystemNotification::class, function (SystemNotification $notification) use ($booking) {
             return $notification->data['url'] === route('guest.bookings.show', ['booking' => $booking->id]);

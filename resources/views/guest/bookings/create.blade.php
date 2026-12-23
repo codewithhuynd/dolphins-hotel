@@ -1,7 +1,7 @@
 @extends('layouts.guest')
 
 @section('title')
-Đặt phòng - {{ $room->room_name }}
+Đặt phòng - {{ $roomType->name }}
 @endsection
 
 @push('styles')
@@ -21,13 +21,13 @@
                 <div class="room-preview">
 
                     @php
-                        $previewImg = $room->mainImage ?? $room->images->first();
+                        $previewImg = $roomType->mainImage ?? $roomType->images->first();
                     @endphp
 
                     @if($previewImg)
 
                     <img src="{{ asset('storage/' . $previewImg->image_path) }}"
-                        alt="{{ $room->room_name }}">
+                        alt="{{ $roomType->name }}">
 
                     @endif
 
@@ -37,7 +37,7 @@
 
                         <p>Giá mỗi đêm</p>
 
-                        <p>{{ number_format($room->price) }} VND</p>
+                        <p>{{ number_format($roomType->price, 0, ',', '.') }} VND</p>
 
                     </div>
 
@@ -47,39 +47,31 @@
 
                     <div class="section-tag">
                         <span></span>
-                        Phòng bạn đã chọn
+                        Loại phòng bạn đã chọn
                     </div>
 
                     <h2 class="font-serif-luxury text-3xl text-charcoal font-bold mb-3">
-                        {{ $room->room_name }}
+                        {{ $roomType->name }}
                     </h2>
 
                     <div class="flex flex-wrap gap-2 mb-6">
 
                         <div class="px-3 py-2 rounded-xl bg-sand text-slate-700 text-xs font-bold">
-                            Mã: {{ $room->room_code }}
+                            Loại phòng
                         </div>
 
                         <div class="px-3 py-2 rounded-xl bg-ok-soft text-ok text-xs font-bold">
-                            {{ $room->capacity }} khách
+                            {{ $roomType->capacity }} khách
                         </div>
 
                     </div>
 
                     <div class="space-y-3">
-
                         <div class="meta-box">
-
-                            <span class="text-muted text-sm">
-                                Trạng thái
-                            </span>
-
-                            <strong class="{{ $room->statusTextClass() }}">
-                                {{ $room->statusLabel() }}
-                            </strong>
-
+                            <span class="text-muted text-sm">Nhận / trả phòng</span>
+                            <strong>Từ {{ getSetting('check_in_time', '14:00') }} · Trước {{ getSetting('check_out_time', '12:00') }}</strong>
                         </div>
-
+                        <p class="text-xs text-muted">Bạn đặt theo loại phòng, lễ tân sẽ xếp số phòng cụ thể trước khi bạn đến.</p>
                     </div>
 
                     <div class="estimate-box">
@@ -153,7 +145,7 @@
                 @endif
 
                 <form method="POST"
-                    action="{{ route('guest.bookings.store', $room) }}">
+                    action="{{ route('guest.bookings.store', $roomType) }}">
 
                     @csrf
 
@@ -217,9 +209,9 @@
                             <input type="number"
                                 name="guest_count"
                                 min="1"
-                                max="{{ $room->capacity }}"
+                                max="{{ $roomType->capacity }}"
                                 value="{{ old('guest_count', request('guests')) }}"
-                                placeholder="Tối đa {{ $room->capacity }} khách"
+                                placeholder="Tối đa {{ $roomType->capacity }} khách"
                                 class="glass-input @error('guest_count') border-red-500 ring-1 ring-red-200 @enderror"
                                 required>
 
@@ -322,7 +314,7 @@
 
                     <div class="pt-4 border-t border-line flex flex-col sm:flex-row gap-4 justify-between">
 
-                        <a href="{{ route('rooms.show', $room) }}"
+                        <a href="{{ route('room-types.show', $roomType) }}"
                             class="h-[58px] px-8 rounded-2xl border border-line bg-white hover:bg-ivory flex items-center justify-center gap-2 font-semibold text-slate-700 transition">
 
                             <i class="fa-solid fa-arrow-left"></i>
@@ -366,7 +358,7 @@
         const estimatorDeposit = document.getElementById('estimator-deposit');
         const depositPercent = {{ $depositPercent }};
 
-        const roomPrice = {{ $room->price }};
+        const roomPrice = {{ (float) $roomType->price }};
 
         function formatCurrency(number) {
             return new Intl.NumberFormat('vi-VN').format(number) + ' VND';

@@ -3,27 +3,41 @@
 namespace App\Http\Controllers\Host;
 
 use App\Enums\BookingStatus;
-use App\Enums\PaymentStatus;
-use App\Enums\PaymentType;
 use App\Enums\RoomStatus;
 use App\Exceptions\CancellationRejectedException;
 use App\Http\Controllers\Controller;
 use App\Models\Booking;
-use App\Models\Payment;
-use App\Models\Room;
 use App\Models\RoomStatusLog;
 use App\Services\BookingCancellationService;
-use App\Services\BookingConfirmationMailer;
 use App\Services\BookingExpiryService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
 class BookingController extends Controller
 {
+    private const TASKS = [
+        'unassigned' => 'Đơn chưa xếp phòng',
+        'arrivals' => 'Khách đến hôm nay',
+        'departures' => 'Khách đi hôm nay',
+        'overdue' => 'Khách ở quá hạn trả phòng',
+    ];
+
+    private function applyTask($query, string $task)
+    {
+        return match ($task) {
+            'unassigned' => $query->where('status', BookingStatus::Confirmed->value)
+                ->whereNull('assigned_at')
+                ->whereDate('check_out_date', '>', today()),
+            'arrivals' => $query->where('status', BookingStatus::Confirmed->value)->whereDate('check_in_date', today()),
+            'departures' => $query->where('status', BookingStatus::CheckedIn->value)->whereDate('check_out_date', today()),
+            'overdue' => $query->overdueStay(),
+            default => $query,
+        };
+    }
+
     public function index(Request $request, BookingExpiryService $expiryService)
     {
         $filters = $request->validate([
@@ -31,6 +45,7 @@ class BookingController extends Controller
             'status' => ['nullable', Rule::in(array_keys(BookingStatus::options()))],
             'from' => ['nullable', 'date'],
             'to' => ['nullable', 'date', 'after_or_equal:from'],
+            'task' => ['nullable', Rule::in(array_keys(self::TASKS))],
         ], [
             'to.after_or_equal' => 'Ngày kết thúc phải bằng hoặc sau ngày bắt đầu.',
         ]);
@@ -51,9 +66,9 @@ class BookingController extends Controller
             $bookings = Booking::with([
                 'user',
                 'room',
+                'roomType',
                 'cancellation',
                 'depositPayment',
-                'finalPayment',
             ])
                 ->when($keyword !== '', function ($query) use ($keyword) {
                     $like = '%'.$keyword.'%';
@@ -64,32 +79,33 @@ class BookingController extends Controller
                             ->orWhere('contact_phone', 'like', $like)
                             ->orWhere('contact_email', 'like', $like)
                             ->orWhereHas('user', fn ($user) => $user->where('full_name', 'like', $like)->orWhere('email', 'like', $like))
-                            ->orWhereHas('room', fn ($room) => $room->where('room_name', 'like', $like)->orWhere('room_code', 'like', $like));
+                            ->orWhereHas('room', fn ($room) => $room->where('room_code', 'like', $like))
+                            ->orWhereHas('roomType', fn ($type) => $type->where('name', 'like', $like));
                     });
                 })
                 ->when($filters['status'] ?? null, fn ($query, string $status) => $query->where('status', $status))
                 ->when($filters['from'] ?? null, fn ($query, string $from) => $query->whereDate('check_in_date', '>=', $from))
                 ->when($filters['to'] ?? null, fn ($query, string $to) => $query->whereDate('check_in_date', '<=', $to))
+                ->when($filters['task'] ?? null, fn ($query, string $task) => $this->applyTask($query, $task))
+                ->when(in_array($filters['task'] ?? null, ['unassigned', 'arrivals'], true), fn ($query) => $query->orderBy('check_in_date'))
+                ->when(in_array($filters['task'] ?? null, ['departures', 'overdue'], true), fn ($query) => $query->orderBy('check_out_date'))
                 ->latest()
                 ->paginate(15)
                 ->withQueryString();
 
-            $pendingCount = Booking::where('status', BookingStatus::Pending->value)->count();
+            $tasks = collect(self::TASKS)->map(fn (string $title, string $key) => [
+                'key' => $key,
+                'title' => $title,
+                'count' => $this->applyTask(Booking::query(), $key)->count(),
+            ])->values();
 
-            $attention = array_values(array_filter([
-                [
-                    'title' => 'Khách ở quá hạn trả phòng',
-                    'hint' => 'Làm thủ tục check-out (thu thêm phụ thu nếu có) để phòng được dọn cho khách kế tiếp.',
-                    'route' => 'host.bookings.show',
-                    'bookings' => Booking::overdueStay()->orderBy('check_out_date')->get(['id', 'booking_code']),
-                ],
-                [
-                    'title' => 'Minh chứng cọc chưa được duyệt dù đã tới ngày nhận phòng',
-                    'hint' => 'Kiểm tra tài khoản ngân hàng rồi duyệt hoặc hủy phiếu.',
-                    'route' => 'host.bookings.show',
-                    'bookings' => Booking::unreviewedDepositProof()->orderBy('check_in_date')->get(['id', 'booking_code']),
-                ],
-            ], fn (array $item) => $item['bookings']->isNotEmpty()));
+            $unassignedSoon = $this->applyTask(Booking::query(), 'unassigned')
+                ->with('roomType')
+                ->orderBy('check_in_date')
+                ->limit(5)
+                ->get();
+
+            $overdueStays = Booking::overdueStay()->orderBy('check_out_date')->get(['id', 'booking_code', 'check_out_date']);
         } catch (\Throwable $exception) {
             return $this->loadFailed($request, $exception);
         }
@@ -108,8 +124,10 @@ class BookingController extends Controller
             'bookings' => $bookings,
             'statusOptions' => BookingStatus::options(),
             'notFoundMessage' => $notFoundMessage,
-            'pendingCount' => $pendingCount,
-            'attention' => $attention,
+            'tasks' => $tasks,
+            'activeTask' => $filters['task'] ?? null,
+            'unassignedSoon' => $unassignedSoon,
+            'overdueStays' => $overdueStays,
         ]);
     }
 
@@ -121,21 +139,20 @@ class BookingController extends Controller
                 'createdBy',
                 'confirmedBy',
                 'room',
+                'roomType',
                 'depositPayment',
-                'finalPayment',
-                'payments',
+                'transactions.recordedBy',
                 'cancellation.cancelledBy',
                 'charges.createdBy',
+                'roomAssignments' => fn ($query) => $query->with(['room', 'fromRoom', 'assignedBy']),
             ]);
 
             $liveVersion = $booking->liveVersion();
-
-            $confirmationProblems = $booking->hasStatus(BookingStatus::Pending) ? $booking->confirmationProblems() : [];
         } catch (\Throwable $exception) {
             return $this->loadFailed($request, $exception);
         }
 
-        return view('host.bookings.show', compact('booking', 'liveVersion', 'confirmationProblems'));
+        return view('host.bookings.show', compact('booking', 'liveVersion'));
     }
 
     public function status(Booking $booking)
@@ -160,98 +177,6 @@ class BookingController extends Controller
             'retryUrl' => $request->fullUrl(),
             'backUrl' => route('host.bookings.index'),
         ], 503);
-    }
-
-    public function confirm(Booking $booking)
-    {
-        if (! $booking->hasStatus(BookingStatus::Pending)) {
-            return back()->with('error', $this->alreadyHandledMessage($booking));
-        }
-
-        try {
-            $result = DB::transaction(function () use ($booking) {
-                $locked = Booking::query()->whereKey($booking->id)->lockForUpdate()->firstOrFail();
-
-                if (! $locked->hasStatus(BookingStatus::Pending)) {
-                    return ['error' => $this->alreadyHandledMessage($locked)];
-                }
-
-                Room::query()->whereKey($locked->room_id)->lockForUpdate()->first();
-
-                if ($problems = $locked->confirmationProblems()) {
-                    return ['problems' => $problems];
-                }
-
-                $locked->update([
-                    'status' => BookingStatus::AwaitingDeposit->value,
-                    'confirmed_at' => now(),
-                    'confirmed_by_user_id' => Auth::id(),
-                ]);
-
-                if (! $locked->assigned_at) {
-                    $locked->update(['assigned_at' => now(), 'assigned_by_user_id' => Auth::id()]);
-
-                    $locked->roomAssignments()->create([
-                        'room_id' => $locked->room_id,
-                        'note' => 'Tự phân phòng khách đã chọn khi xác nhận đặt phòng.',
-                        'assigned_by_user_id' => Auth::id(),
-                        'assigned_at' => $locked->assigned_at,
-                    ]);
-                }
-
-                $deposit = Payment::firstOrCreate(
-                    [
-                        'booking_id' => $locked->id,
-                        'type' => PaymentType::Deposit->value,
-                    ],
-                    [
-                        'transaction_code' => 'DEP-'.strtoupper(Str::random(10)),
-                        'deposit_amount' => $locked->deposit_amount,
-                        'payment_method' => 'banking',
-                        'status' => PaymentStatus::Unpaid->value,
-                        'deposit_deadline' => now()->addHours(config('hotel.deposit_deadline_hours', 24)),
-                    ]
-                );
-
-                return ['booking' => $locked, 'deposit' => $deposit];
-            });
-        } catch (\Throwable $exception) {
-            Log::error('Xác nhận đặt phòng thất bại.', ['booking_id' => $booking->id, 'staff_id' => Auth::id(), 'exception' => $exception]);
-
-            return back()->with('error', 'Xác nhận đặt phòng thất bại do lỗi hệ thống. Phiếu vẫn giữ trạng thái "Chờ xác nhận", vui lòng thử lại.');
-        }
-
-        if (isset($result['error'])) {
-            return back()->with('error', $result['error']);
-        }
-
-        if (isset($result['problems'])) {
-            return back()->withErrors(['confirm' => $result['problems']])
-                ->with('error', 'Không thể xác nhận phiếu '.$booking->booking_code.'. Vui lòng kiểm tra:');
-        }
-
-        $confirmed = $result['booking'];
-        $deposit = $result['deposit'];
-        $deadline = $deposit->deposit_deadline?->format('H:i d/m/Y');
-
-        notifyUser($confirmed->user, 'Đặt phòng đã được xác nhận', 'Khách sạn đã xác nhận booking #'.$confirmed->booking_code.'. Vui lòng đặt cọc '
-            .number_format((float) $deposit->deposit_amount, 0, ',', '.').' VND trước '.$deadline.'.', 'success', [
-                'booking_id' => $confirmed->id,
-                'booking_code' => $confirmed->booking_code,
-                'url' => route('guest.bookings.show', ['booking' => $confirmed->id]),
-            ]);
-
-        $mailSent = app(BookingConfirmationMailer::class)->send($confirmed, $deposit);
-
-        return back()->with('success', 'Đã xác nhận phiếu '.$confirmed->booking_code.'. Trạng thái: Chờ đặt cọc. '
-            .'Tiền cọc '.number_format((float) $deposit->deposit_amount, 0, ',', '.').' VND, hạn chót '.$deadline.'.'
-            .($mailSent ? ' Đã gửi email thông báo cho khách.' : ' Lưu ý: chưa gửi được email cho khách, hãy liên hệ khách qua số '.$confirmed->contact_phone.'.'));
-    }
-
-    private function alreadyHandledMessage(Booking $booking): string
-    {
-        return 'Phiếu '.$booking->booking_code.' đã được xử lý trước đó (trạng thái hiện tại: '
-            .$booking->displayStatusLabel().'), không thể xác nhận.';
     }
 
     public function checkOut(Booking $booking)
@@ -313,8 +238,6 @@ class BookingController extends Controller
             return back()->with('error', $blockReason);
         }
 
-        $wasPending = $booking->hasStatus(BookingStatus::Pending);
-
         $validated = $request->validate([
             'reason' => ['required', 'string', 'max:1000'],
         ], [
@@ -334,16 +257,6 @@ class BookingController extends Controller
 
         $refund = (float) $cancellation->refund_amount;
         $refundText = number_format($refund, 0, ',', '.').' VND';
-
-        if ($wasPending) {
-            notifyUser($booking->user, 'Yêu cầu đặt phòng bị từ chối', 'Khách sạn đã từ chối yêu cầu đặt phòng #'.$booking->booking_code.'. Lý do: '.$validated['reason'], 'warning', [
-                'booking_id' => $booking->id,
-                'booking_code' => $booking->booking_code,
-                'url' => route('guest.bookings.show', ['booking' => $booking->id]),
-            ]);
-
-            return back()->with('success', 'Đã từ chối yêu cầu đặt phòng '.$booking->booking_code.' và lưu lý do.');
-        }
 
         notifyUser($booking->user, 'Booking đã bị hủy', 'Khách sạn đã hủy booking #'.$booking->booking_code.'. Lý do: '.$validated['reason']
             .($refund > 0 ? '. Bạn sẽ được hoàn '.$refundText.', vui lòng cung cấp tài khoản nhận tiền.' : ''), 'warning', [

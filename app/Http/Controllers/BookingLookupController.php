@@ -13,7 +13,7 @@ class BookingLookupController extends Controller
         $booking = null;
 
         if ($bookingId = session('booking_lookup_id')) {
-            $booking = Booking::with(['room', 'depositPayment', 'finalPayment'])->find($bookingId);
+            $booking = Booking::with(['room', 'roomType', 'depositPayment'])->find($bookingId);
         }
 
         return view('booking-lookup', [

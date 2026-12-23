@@ -10,7 +10,6 @@ class UserSeeder extends Seeder
 {
     public function run(): void
     {
-
         $host = User::create([
             'full_name' => 'Hotel Host',
             'email' => 'host@gmail.com',
@@ -32,7 +31,7 @@ class UserSeeder extends Seeder
         $host->markEmailAsVerified();
         $receptionist->markEmailAsVerified();
 
-        User::create([
+        $guests[] = User::create([
             'full_name' => 'Nguyen Van A',
             'email' => 'guest1@gmail.com',
             'password' => Hash::make('12345678'),
@@ -41,7 +40,7 @@ class UserSeeder extends Seeder
             'role' => 'guest',
         ]);
 
-        User::create([
+        $guests[] = User::create([
             'full_name' => 'Tran Thi B',
             'email' => 'guest2@gmail.com',
             'password' => Hash::make('12345678'),
@@ -49,5 +48,9 @@ class UserSeeder extends Seeder
             'birthday' => '2003-08-20',
             'role' => 'guest',
         ]);
+
+        foreach ($guests as $guest) {
+            $guest->markEmailAsVerified();
+        }
     }
 }

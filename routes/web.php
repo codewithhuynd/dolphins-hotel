@@ -26,9 +26,10 @@ use App\Http\Controllers\Host\PaymentRecordController;
 use App\Http\Controllers\Host\RefundController;
 use App\Http\Controllers\Host\ReviewController as HostReviewController;
 use App\Http\Controllers\Host\RoomAssignmentController;
+use App\Http\Controllers\Host\RoomTransferController;
 use App\Http\Controllers\Host\RoomController;
-use App\Http\Controllers\Host\RoomImageController;
 use App\Http\Controllers\Host\RoomStatusController;
+use App\Http\Controllers\Host\RoomTypeController;
 use App\Http\Controllers\Host\ServiceController;
 use App\Http\Controllers\Host\StayController;
 use App\Http\Controllers\Host\UserController;
@@ -36,12 +37,17 @@ use App\Http\Controllers\Host\WalkInBookingController;
 use App\Http\Controllers\InvoiceController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\ProofFileController;
+use App\Http\Controllers\VnpayController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', [HomeController::class, 'index'])->name('home');
 
 Route::get('/rooms', [GuestRoomController::class, 'index'])->name('rooms.index');
-Route::get('/rooms/{room}', [GuestRoomController::class, 'show'])->name('rooms.show');
+Route::get('/rooms/{room}', [GuestRoomController::class, 'legacyRoom'])->name('rooms.show');
+Route::get('/room-types/{roomType}', [GuestRoomController::class, 'show'])->name('room-types.show');
+
+Route::get('/payments/vnpay/return', [VnpayController::class, 'return'])->name('vnpay.return');
+Route::get('/payments/vnpay/ipn', [VnpayController::class, 'ipn'])->name('vnpay.ipn');
 
 Route::get('/tra-cuu-dat-phong', [BookingLookupController::class, 'show'])->name('booking-lookup.show');
 Route::post('/tra-cuu-dat-phong', [BookingLookupController::class, 'search'])
@@ -100,9 +106,6 @@ Route::middleware('auth')->group(function () {
     Route::post('/notifications/read-all', [NotificationController::class, 'markAllAsRead'])->name('notifications.mark-all-read');
     Route::get('/notifications/unread-count', [NotificationController::class, 'unreadCount'])->name('notifications.unread-count');
 
-    Route::get('/files/payments/{payment}/proof', [ProofFileController::class, 'paymentProof'])
-        ->name('files.payment-proof');
-
     Route::get('/files/cancellations/{cancellation}/refund-proof', [ProofFileController::class, 'refundProof'])
         ->name('files.refund-proof');
 
@@ -132,10 +135,10 @@ Route::middleware('auth')->group(function () {
             Route::get('/bookings/{booking}/status', [GuestBookingController::class, 'status'])
                 ->name('guest.bookings.status');
 
-            Route::get('/rooms/{room}/book', [GuestBookingController::class, 'create'])
+            Route::get('/room-types/{roomType}/book', [GuestBookingController::class, 'create'])
                 ->name('guest.bookings.create');
 
-            Route::post('/rooms/{room}/book', [GuestBookingController::class, 'store'])
+            Route::post('/room-types/{roomType}/book', [GuestBookingController::class, 'store'])
                 ->middleware('throttle:20,1')
                 ->name('guest.bookings.store');
 
@@ -154,16 +157,16 @@ Route::middleware('auth')->group(function () {
             Route::post('/my-bookings/{booking}/review', [GuestReviewController::class, 'store'])
                 ->name('guest.bookings.review');
 
+            Route::post('/bookings/{booking}/pay', [GuestBookingController::class, 'pay'])
+                ->middleware('throttle:20,1')
+                ->name('guest.bookings.pay');
+
             Route::get('/payments/{payment}', [GuestPaymentController::class, 'show'])
                 ->name('guest.payments.show');
-
-            Route::post('/payments/{payment}/upload-proof', [GuestPaymentController::class, 'uploadProof'])
-                ->name('guest.payments.upload-proof');
 
         });
 
         Route::prefix('host')->name('host.')->group(function () {
-
             Route::middleware('role:host,receptionist')->group(function () {
                 Route::get('/', fn () => redirect()->route(auth()->user()->homeRouteName()));
 
@@ -177,9 +180,6 @@ Route::middleware('auth')->group(function () {
 
                 Route::get('/bookings/{booking}/status', [BookingController::class, 'status'])
                     ->name('bookings.status');
-
-                Route::post('/bookings/{booking}/confirm', [BookingController::class, 'confirm'])
-                    ->name('bookings.confirm');
 
                 Route::post('/bookings/{booking}/check-out', [BookingController::class, 'checkOut'])
                     ->name('bookings.check-out');
@@ -216,9 +216,6 @@ Route::middleware('auth')->group(function () {
 
                 Route::resource('payments', PaymentController::class)->only(['index', 'show']);
 
-                Route::post('/payments/{payment}/confirm', [PaymentController::class, 'confirm'])
-                    ->name('payments.confirm');
-
                 Route::get('/check-in', [CheckInController::class, 'index'])->name('check-in.index');
 
                 Route::get('/check-in/{booking}', [CheckInController::class, 'show'])
@@ -243,6 +240,17 @@ Route::middleware('auth')->group(function () {
                     ->name('stays.update')
                     ->missing(fn () => redirect()->route('host.stays.index')->with('error', 'Không tìm thấy thông tin lưu trú.'));
 
+                Route::get('/stays/{booking}/transfer', [RoomTransferController::class, 'create'])
+                    ->name('stays.transfer')
+                    ->missing(fn () => redirect()->route('host.stays.index')->with('error', 'Không tìm thấy thông tin lưu trú.'));
+
+                Route::post('/stays/{booking}/transfer', [RoomTransferController::class, 'store'])
+                    ->name('stays.transfer.store')
+                    ->missing(fn () => redirect()->route('host.stays.index')->with('error', 'Không tìm thấy thông tin lưu trú.'));
+
+                Route::get('/room-transfers/{assignment}/slip', [RoomTransferController::class, 'slip'])
+                    ->name('room-transfers.slip');
+
                 Route::get('/room-assignments', [RoomAssignmentController::class, 'index'])->name('room-assignments.index');
 
                 Route::get('/room-assignments/{booking}', [RoomAssignmentController::class, 'show'])
@@ -251,6 +259,10 @@ Route::middleware('auth')->group(function () {
 
                 Route::post('/room-assignments/{booking}', [RoomAssignmentController::class, 'store'])
                     ->name('room-assignments.store')
+                    ->missing(fn () => redirect()->route('host.room-assignments.index')->with('error', 'Đặt phòng không tồn tại.'));
+
+                Route::post('/room-assignments/{booking}/consolidate', [RoomAssignmentController::class, 'consolidate'])
+                    ->name('room-assignments.consolidate')
                     ->missing(fn () => redirect()->route('host.room-assignments.index')->with('error', 'Đặt phòng không tồn tại.'));
 
                 Route::get('/room-status', [RoomStatusController::class, 'index'])->name('room-status.index');
@@ -289,14 +301,16 @@ Route::middleware('auth')->group(function () {
 
                 Route::resource('rooms', RoomController::class)->except(['index', 'show']);
 
-                Route::post('/rooms/{room}/images', [RoomImageController::class, 'store'])
-                    ->name('rooms.images.store');
+                Route::resource('room-types', RoomTypeController::class)->except(['show']);
 
-                Route::delete('/room-images/{roomImage}', [RoomImageController::class, 'destroy'])
-                    ->name('rooms.images.destroy');
+                Route::post('/room-types/{roomType}/images', [RoomTypeController::class, 'storeImage'])
+                    ->name('room-types.images.store');
 
-                Route::post('/room-images/{roomImage}/main', [RoomImageController::class, 'setMain'])
-                    ->name('rooms.images.main');
+                Route::delete('/room-type-images/{image}', [RoomTypeController::class, 'destroyImage'])
+                    ->name('room-type-images.destroy');
+
+                Route::post('/room-type-images/{image}/main', [RoomTypeController::class, 'setMainImage'])
+                    ->name('room-type-images.main');
 
                 Route::post('/refunds/{booking}/approve', [RefundController::class, 'approve'])
                     ->name('refunds.approve');

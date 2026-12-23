@@ -93,28 +93,6 @@
 
             </div>
 
-            <div class="field">
-
-                <label>
-                    <i class="fa-solid fa-circle-check"></i>
-                    Trạng thái
-                </label>
-
-                <select name="status">
-
-                    <option value="">
-                        Tất cả
-                    </option>
-
-                    <option
-                        value="available"
-                        {{ request('status') == 'available' ? 'selected' : '' }}>
-                        Còn trống
-                    </option>
-
-                </select>
-
-            </div>
 
             <div class="field">
 

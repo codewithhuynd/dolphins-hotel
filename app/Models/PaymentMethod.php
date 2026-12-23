@@ -8,8 +8,6 @@ class PaymentMethod extends Model
 {
     public const TYPES = [
         'bank_transfer' => 'Chuyển khoản ngân hàng',
-        'momo' => 'MoMo',
-        'vnpay' => 'VNPay',
         'cash' => 'Tiền mặt',
     ];
 

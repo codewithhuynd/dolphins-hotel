@@ -4,7 +4,7 @@ namespace App\Http\Controllers\Host;
 
 use App\Http\Controllers\Controller;
 use App\Models\Review;
-use App\Models\Room;
+use App\Models\RoomType;
 use Illuminate\Http\Request;
 
 class ReviewController extends Controller
@@ -14,11 +14,11 @@ class ReviewController extends Controller
         $filters = $request->validate([
             'q' => ['nullable', 'string', 'max:100'],
             'rating' => ['nullable', 'integer', 'between:1,5'],
-            'room_id' => ['nullable', 'integer'],
+            'room_type_id' => ['nullable', 'integer'],
             'visibility' => ['nullable', 'in:visible,hidden'],
         ]);
 
-        $reviews = Review::with(['user:id,full_name,email', 'room:id,room_name,room_code', 'booking:id,booking_code'])
+        $reviews = Review::with(['user:id,full_name,email', 'roomType:id,name', 'room:id,room_code', 'booking:id,booking_code'])
             ->when($filters['q'] ?? null, function ($query, string $keyword) {
                 $like = '%'.$keyword.'%';
 
@@ -29,7 +29,7 @@ class ReviewController extends Controller
                 });
             })
             ->when($filters['rating'] ?? null, fn ($query, $rating) => $query->where('rating', $rating))
-            ->when($filters['room_id'] ?? null, fn ($query, $roomId) => $query->where('room_id', $roomId))
+            ->when($filters['room_type_id'] ?? null, fn ($query, $typeId) => $query->where('room_type_id', $typeId))
             ->when(($filters['visibility'] ?? null) === 'visible', fn ($query) => $query->where('is_hidden', false))
             ->when(($filters['visibility'] ?? null) === 'hidden', fn ($query) => $query->where('is_hidden', true))
             ->latest()
@@ -43,7 +43,7 @@ class ReviewController extends Controller
         return view('host.reviews.index', [
             'reviews' => $reviews,
             'summary' => $summary,
-            'roomOptions' => Room::orderBy('room_name')->pluck('room_name', 'id')->all(),
+            'roomOptions' => RoomType::orderBy('name')->pluck('name', 'id')->all(),
         ]);
     }
 

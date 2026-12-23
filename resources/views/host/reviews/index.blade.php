@@ -44,7 +44,7 @@
         'action' => route('host.reviews.index'),
         'placeholder' => 'Nội dung nhận xét, tên khách, mã booking...',
         'selects' => [
-            ['name' => 'room_id', 'label' => 'Phòng', 'options' => $roomOptions],
+            ['name' => 'room_type_id', 'label' => 'Loại phòng', 'options' => $roomOptions],
             ['name' => 'rating', 'label' => 'Số sao', 'options' => [5 => '5 sao', 4 => '4 sao', 3 => '3 sao', 2 => '2 sao', 1 => '1 sao']],
             ['name' => 'visibility', 'label' => 'Hiển thị', 'options' => ['visible' => 'Đang hiện', 'hidden' => 'Đang ẩn']],
         ],
@@ -55,7 +55,7 @@
             <thead>
                 <tr style="background:#1C3557;color:#fff;">
                     <th style="padding:14px;text-align:left;font-size:12px;">Khách</th>
-                    <th style="padding:14px;text-align:left;font-size:12px;">Phòng</th>
+                    <th style="padding:14px;text-align:left;font-size:12px;">Loại phòng</th>
                     <th style="padding:14px;text-align:left;font-size:12px;">Số sao</th>
                     <th style="padding:14px;text-align:left;font-size:12px;width:40%;">Nhận xét</th>
                     <th style="padding:14px;text-align:left;font-size:12px;">Ngày</th>
@@ -73,7 +73,7 @@
                                 @endif
                             </div>
                         </td>
-                        <td style="padding:14px;font-size:14px;">{{ $review->room->room_name ?? '—' }}</td>
+                        <td style="padding:14px;font-size:14px;">{{ $review->roomType->name ?? '—' }}@if ($review->room) <span style="color:#5A626E;">· {{ $review->room->room_code }}</span>@endif</td>
                         <td style="padding:14px;font-size:15px;color:#7A5A12;white-space:nowrap;">
                             {{ str_repeat('★', $review->rating) }}<span style="color:#E3E2DC;">{{ str_repeat('★', 5 - $review->rating) }}</span>
                         </td>

@@ -4,9 +4,11 @@ namespace App\Http\Controllers\Guest;
 
 use App\Http\Controllers\Controller;
 use App\Models\Room;
+use App\Models\RoomType;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
-use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Validator;
 
@@ -14,7 +16,7 @@ class RoomController extends Controller
 {
     public function index(Request $request)
     {
-        $maxCapacity = max(1, (int) Room::bookable()->max('capacity'));
+        $maxCapacity = max(1, (int) RoomType::active()->max('capacity'));
 
         $validator = Validator::make($request->query(), [
             'check_in' => ['nullable', 'required_with:check_out', 'date', 'after_or_equal:today'],
@@ -30,7 +32,7 @@ class RoomController extends Controller
             'check_out.after' => 'Khoảng thời gian lưu trú không hợp lệ: ngày trả phòng phải sau ngày nhận phòng.',
             'guests.integer' => 'Số lượng khách phải là số nguyên.',
             'guests.min' => 'Số lượng khách phải từ 1 người trở lên.',
-            'guests.max' => 'Không có phòng nào chứa được quá :max khách. Vui lòng nhập số khách từ 1 đến :max.',
+            'guests.max' => 'Không có loại phòng nào chứa được quá :max khách. Vui lòng nhập số khách từ 1 đến :max.',
         ]);
 
         if ($validator->fails()) {
@@ -40,45 +42,102 @@ class RoomController extends Controller
         $criteria = $validator->validated();
         $checkIn = $criteria['check_in'] ?? null;
         $checkOut = $criteria['check_out'] ?? null;
-        $nights = $checkIn && $checkOut ? Carbon::parse($checkIn)->diffInDays(Carbon::parse($checkOut)) : null;
+        $nights = $checkIn && $checkOut ? (int) Carbon::parse($checkIn)->diffInDays(Carbon::parse($checkOut)) : null;
 
         try {
-            $query = Room::query()->with(['mainImage', 'images']);
-
-            $checkIn && $checkOut
-                ? $query->availableBetween($checkIn, $checkOut)
-                : $query->bookable();
-
-            $rooms = $query->filter($request->query())->paginate(9)->withQueryString();
+            $roomTypes = self::search($request->query(), $checkIn, $checkOut);
             $searchFailed = false;
         } catch (\Throwable $exception) {
-            Log::error('Tìm kiếm phòng thất bại.', ['exception' => $exception]);
-            $rooms = new LengthAwarePaginator([], 0, 9);
+            Log::error('Tìm kiếm loại phòng thất bại.', ['exception' => $exception]);
+            $roomTypes = collect();
             $searchFailed = true;
         }
 
-        return view('guest.rooms.index', compact('rooms', 'checkIn', 'checkOut', 'nights', 'searchFailed', 'maxCapacity'));
+        return view('guest.rooms.index', compact('roomTypes', 'checkIn', 'checkOut', 'nights', 'searchFailed', 'maxCapacity'));
     }
 
-    public function show(Room $room)
+    public static function search(array $filters, ?string $checkIn = null, ?string $checkOut = null): Collection
     {
-        $room->load([
-            'images' => fn ($query) => $query->orderByDesc('is_main')->orderBy('id'),
-            'mainImage',
-        ]);
+        $query = RoomType::query()->active()->with(['mainImage', 'images'])->whereHas('rooms');
 
-        $reviews = $room->reviews()
+        $keyword = is_string($filters['keyword'] ?? null) ? trim($filters['keyword']) : '';
+
+        if ($keyword !== '') {
+            $query->where(fn (Builder $query) => $query->where('name', 'like', '%'.$keyword.'%')
+                ->orWhere('description', 'like', '%'.$keyword.'%'));
+        }
+
+        match ($filters['price'] ?? null) {
+            'low' => $query->where('price', '<', 500000),
+            'medium' => $query->whereBetween('price', [500000, 1000000]),
+            'high' => $query->where('price', '>', 1000000),
+            default => null,
+        };
+
+        if (($guests = (int) ($filters['guests'] ?? 0)) > 0) {
+            $query->where('capacity', '>=', $guests);
+        }
+
+        $sortPrice = $filters['sort_price'] ?? null;
+
+        in_array($sortPrice, ['asc', 'desc'], true)
+            ? $query->orderBy('price', $sortPrice)
+            : (($filters['sort_time'] ?? null) === 'oldest' ? $query->oldest('id') : $query->orderBy('price'));
+
+        $types = $query->get();
+
+        if (! $checkIn || ! $checkOut) {
+            return $types->each(fn (RoomType $type) => $type->setAttribute('available_count', $type->sellableRoomCount()))
+                ->filter(fn (RoomType $type) => $type->available_count > 0)
+                ->values();
+        }
+
+        return $types->each(fn (RoomType $type) => $type->setAttribute('available_count', $type->availableCount($checkIn, $checkOut)))
+            ->filter(fn (RoomType $type) => $type->available_count > 0)
+            ->values();
+    }
+
+    public function show(Request $request, RoomType $roomType)
+    {
+        abort_unless($roomType->is_active || $request->user()?->isStaff(), 404);
+
+        $roomType->load(['images']);
+
+        $checkIn = $request->query('check_in');
+        $checkOut = $request->query('check_out');
+        $availableCount = null;
+
+        try {
+            if ($checkIn && $checkOut && Carbon::parse($checkOut)->gt(Carbon::parse($checkIn))) {
+                $availableCount = $roomType->availableCount($checkIn, $checkOut);
+            }
+        } catch (\Throwable) {
+            $availableCount = null;
+        }
+
+        $reviews = $roomType->reviews()
             ->visible()
             ->with('user:id,full_name')
             ->latest()
             ->paginate(5)
             ->withQueryString();
 
-        $reviewStats = $room->reviews()
+        $reviewStats = $roomType->reviews()
             ->visible()
             ->selectRaw('COUNT(*) as total, AVG(rating) as average')
             ->first();
 
-        return view('guest.rooms.show', compact('room', 'reviews', 'reviewStats'));
+        return view('guest.room-types.show', [
+            'roomType' => $roomType,
+            'reviews' => $reviews,
+            'reviewStats' => $reviewStats,
+            'availableCount' => $availableCount,
+            'sellableCount' => $roomType->sellableRoomCount(),
+        ]);
+    }
+
+    public function legacyRoom(Room $room)
+    {
+        return redirect()->route('room-types.show', $room->room_type_id);
     }
 }

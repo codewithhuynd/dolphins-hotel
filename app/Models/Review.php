@@ -11,6 +11,7 @@ class Review extends Model
         'booking_id',
         'user_id',
         'room_id',
+        'room_type_id',
         'rating',
         'comment',
         'is_hidden',
@@ -39,5 +40,10 @@ class Review extends Model
     public function room()
     {
         return $this->belongsTo(Room::class)->withTrashed();
+    }
+
+    public function roomType()
+    {
+        return $this->belongsTo(RoomType::class);
     }
 }

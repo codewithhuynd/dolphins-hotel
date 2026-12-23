@@ -19,6 +19,15 @@ abstract class TestCase extends BaseTestCase
             'nationality' => 'Việt Nam',
             'phone' => '0912345678',
             'document_verified' => '1',
+            'companions' => collect(range(1, max((int) $booking->guest_count - 1, 0)))
+                ->filter(fn () => $booking->guest_count > 1)
+                ->map(fn (int $i) => [
+                    'full_name' => 'Người Đi Cùng '.chr(64 + $i),
+                    'date_of_birth' => '1992-03-1'.($i % 10),
+                    'document_type' => 'cccd',
+                    'document_number' => '00109200'.str_pad((string) $i, 4, '0', STR_PAD_LEFT),
+                    'nationality' => 'Việt Nam',
+                ])->values()->all(),
         ], $overrides);
     }
 

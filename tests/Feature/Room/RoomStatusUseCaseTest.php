@@ -59,7 +59,7 @@ class RoomStatusUseCaseTest extends TestCase
         $this->actingAs($this->receptionist)->get(route('host.room-status.show', $this->room))
             ->assertOk()
             ->assertSee('P101')
-            ->assertSee('Phòng đôi')
+            ->assertSee('Phòng Hướng Biển')
             ->assertSee('Đang dọn')
             ->assertSee('Còn trống');
 
@@ -284,7 +284,7 @@ class RoomStatusUseCaseTest extends TestCase
     public function test_qd07_host_room_edit_follows_same_rules_and_is_logged(): void
     {
         $host = User::factory()->create(['role' => 'host']);
-        $form = ['room_code' => 'P101', 'room_name' => 'Phòng Hướng Biển', 'price' => 600000, 'capacity' => 2];
+        $form = ['room_code' => 'P101', 'room_type_id' => $this->room->room_type_id, 'floor' => 3, 'note' => 'Hướng biển'];
 
         $this->stayingBooking();
         RoomStatusLog::query()->delete();
@@ -292,9 +292,9 @@ class RoomStatusUseCaseTest extends TestCase
         $this->actingAs($host)->put(route('host.rooms.update', $this->room), $form + ['status' => 'available'])
             ->assertSessionHasErrors('status');
         $this->assertSame('occupied', $this->room->fresh()->status);
-        $this->assertSame(500000.0, (float) $this->room->fresh()->price);
+        $this->assertSame(1, $this->room->fresh()->floor);
 
-        Booking::where('booking_code', 'BK-STAY0001')->update(['status' => 'checked_out']);
+        Booking::where('booking_code', 'BK-STAY0001')->update(['status' => 'completed']);
 
         $this->actingAs($host)->put(route('host.rooms.update', $this->room), $form + ['status' => 'cleaning'])
             ->assertRedirect(route('host.rooms.index'));

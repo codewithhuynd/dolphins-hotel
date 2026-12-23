@@ -4,14 +4,15 @@ namespace App\Http\Controllers\Host;
 
 use App\Enums\BookingStatus;
 use App\Enums\PaymentStatus;
-use App\Enums\PaymentType;
 use App\Enums\UserRole;
 use App\Exceptions\RoomUnavailableException;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\StoreWalkInBookingRequest;
 use App\Models\Booking;
 use App\Models\Payment;
+use App\Models\PaymentTransaction;
 use App\Models\Room;
+use App\Models\RoomType;
 use App\Models\User;
 use App\Services\BookingConfirmationMailer;
 use App\Services\BookingPlacementService;
@@ -21,13 +22,12 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Validator;
-use Illuminate\Support\Str;
 
 class WalkInBookingController extends Controller
 {
     public function create(Request $request)
     {
-        $maxCapacity = (int) Room::max('capacity');
+        $maxCapacity = (int) RoomType::active()->max('capacity');
         $searched = $request->filled('check_in') || $request->filled('check_out');
 
         if ($searched) {
@@ -56,12 +56,15 @@ class WalkInBookingController extends Controller
         $checkOut = $searched ? $request->query('check_out') : null;
         $guests = $searched ? (int) $request->query('guests') : null;
 
-        $rooms = $searched
-            ? Room::query()
-                ->availableBetween($checkIn, $checkOut)
-                ->where('capacity', '>=', $guests)
-                ->orderBy('price')
-                ->get()
+        $roomTypes = $searched
+            ? RoomType::query()->active()->where('capacity', '>=', $guests)->orderBy('price')->get()
+                ->map(fn (RoomType $type) => [
+                    'type' => $type,
+                    'available' => $type->availableCount($checkIn, $checkOut),
+                    'rooms' => $type->freeRooms($checkIn, $checkOut),
+                ])
+                ->filter(fn (array $item) => $item['available'] > 0 && $item['rooms']->isNotEmpty())
+                ->values()
             : collect();
 
         $nights = $searched ? (int) Carbon::parse($checkIn)->diffInDays(Carbon::parse($checkOut)) : 0;
@@ -72,7 +75,7 @@ class WalkInBookingController extends Controller
             'checkOut' => $checkOut,
             'guests' => $guests,
             'nights' => $nights,
-            'rooms' => $rooms,
+            'roomTypes' => $roomTypes,
             'maxCapacity' => $maxCapacity,
             'depositPercent' => (float) getSetting('deposit_percent', 30),
         ]);
@@ -81,7 +84,7 @@ class WalkInBookingController extends Controller
     public function store(StoreWalkInBookingRequest $request, BookingPlacementService $placement, BookingConfirmationMailer $mailer)
     {
         $validated = $request->validated();
-        $room = Room::findOrFail($validated['room_id']);
+        $room = Room::with('roomType')->findOrFail($validated['room_id']);
 
         $backToForm = redirect()->route('host.bookings.create', [
             'check_in' => $validated['check_in_date'],
@@ -93,7 +96,8 @@ class WalkInBookingController extends Controller
             return $backToForm->withInput();
         }
 
-        if ($reason = $room->unavailableReason($validated['check_in_date'], $validated['check_out_date'])) {
+        if ($reason = $room->roomType->unavailableReason($validated['check_in_date'], $validated['check_out_date'], (int) $validated['guest_count'])
+            ?? $room->unavailableReason($validated['check_in_date'], $validated['check_out_date'])) {
             return $backToForm->withInput()->withErrors(['room_id' => $reason]);
         }
 
@@ -112,7 +116,7 @@ class WalkInBookingController extends Controller
         $deadlineHours = (int) $validated['deposit_deadline_hours'];
 
         try {
-            $booking = $placement->place($room, $validated, [
+            $booking = $placement->placeInRoom($room, $validated, [
                 'user_id' => $customerAccount?->id,
                 'source' => Booking::SOURCE_WALK_IN,
                 'created_by_user_id' => Auth::id(),
@@ -128,7 +132,7 @@ class WalkInBookingController extends Controller
 
                 $booking->roomAssignments()->create([
                     'room_id' => $booking->room_id,
-                    'note' => 'Phân phòng khi tiếp nhận đặt phòng tại quầy.',
+                    'note' => 'Xếp phòng khi tiếp nhận đặt phòng tại quầy.',
                     'assigned_by_user_id' => Auth::id(),
                     'assigned_at' => $booking->assigned_at,
                 ]);
@@ -178,15 +182,29 @@ class WalkInBookingController extends Controller
 
     private function createDepositPayment(Booking $booking, bool $paid, int $deadlineHours): void
     {
-        Payment::create([
+        $payment = Payment::create([
             'booking_id' => $booking->id,
-            'type' => PaymentType::Deposit->value,
-            'transaction_code' => 'DEP-'.strtoupper(Str::random(10)),
-            'deposit_amount' => $booking->deposit_amount,
-            'payment_method' => $paid ? 'cash' : 'banking',
-            'status' => $paid ? PaymentStatus::Paid->value : PaymentStatus::Unpaid->value,
-            'paid_at' => $paid ? now() : null,
+            'transaction_code' => Payment::generateCode(),
+            'amount' => $booking->deposit_amount,
+            'status' => PaymentStatus::Unpaid->value,
             'deposit_deadline' => $paid ? null : now()->addHours($deadlineHours),
         ]);
+
+        if (! $paid) {
+            return;
+        }
+
+        $payment->transactions()->create([
+            'transaction_code' => PaymentTransaction::generateCode(),
+            'booking_id' => $booking->id,
+            'amount' => $payment->amount,
+            'method' => PaymentTransaction::METHOD_CASH,
+            'status' => PaymentTransaction::STATUS_SUCCESS,
+            'note' => 'Thu tiền cọc tại quầy khi tạo đặt phòng.',
+            'recorded_by_user_id' => Auth::id(),
+            'recorded_at' => now(),
+        ]);
+
+        $payment->update(['status' => PaymentStatus::Paid->value, 'paid_at' => now()]);
     }
 }

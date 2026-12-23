@@ -3,7 +3,6 @@
 namespace App\Http\Controllers;
 
 use App\Models\BookingCancellation;
-use App\Models\Payment;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
 use Symfony\Component\HttpFoundation\Response;
@@ -11,15 +10,6 @@ use Symfony\Component\HttpFoundation\Response;
 class ProofFileController extends Controller
 {
     public const DISK = 'local';
-
-    public function paymentProof(Payment $payment): Response
-    {
-        $payment->loadMissing('booking');
-
-        $this->authorizeFor($payment->booking?->user_id);
-
-        return $this->serve($payment->proof_image);
-    }
 
     public function refundProof(BookingCancellation $cancellation): Response
     {

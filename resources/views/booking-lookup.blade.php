@@ -66,7 +66,7 @@
                 <h3 class="text-sm uppercase tracking-wider text-navy font-bold mb-4">Thông tin lưu trú</h3>
                 <dl class="space-y-3">
                     <div class="flex justify-between gap-4"><dt class="text-muted">Khách</dt><dd class="text-navy font-semibold">{{ $booking->contact_name }}</dd></div>
-                    <div class="flex justify-between gap-4"><dt class="text-muted">Phòng</dt><dd class="text-navy font-semibold">{{ $booking->room?->room_name ?? '—' }}</dd></div>
+                    <div class="flex justify-between gap-4"><dt class="text-muted">Phòng</dt><dd class="text-navy font-semibold">{{ $booking->roomTypeLabel() }} · {{ $booking->roomLabel() }}</dd></div>
                     <div class="flex justify-between gap-4"><dt class="text-muted">Nhận phòng</dt><dd class="text-navy font-semibold">{{ $booking->check_in_date->format('d/m/Y') }}</dd></div>
                     <div class="flex justify-between gap-4"><dt class="text-muted">Trả phòng</dt><dd class="text-navy font-semibold">{{ $booking->check_out_date->format('d/m/Y') }} ({{ $booking->nights() }} đêm)</dd></div>
                     <div class="flex justify-between gap-4"><dt class="text-muted">Số khách</dt><dd class="text-navy font-semibold">{{ $booking->guest_count }}</dd></div>

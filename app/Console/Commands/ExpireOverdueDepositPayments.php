@@ -9,7 +9,7 @@ class ExpireOverdueDepositPayments extends Command
 {
     protected $signature = 'payments:expire-deposits';
 
-    protected $description = 'Cancel bookings with overdue deposit payments';
+    protected $description = 'Tự hủy đơn quá hạn thanh toán cọc (online 15 phút, tại quầy theo hạn đã chọn)';
 
     public function handle(DepositPaymentService $service): int
     {

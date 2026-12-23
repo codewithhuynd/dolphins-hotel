@@ -12,10 +12,12 @@ use App\Models\User;
 use App\Services\BookingCancellationService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Mail;
+use Tests\Concerns\InteractsWithVnpay;
 use Tests\TestCase;
 
 class RefundProcessingUseCaseTest extends TestCase
 {
+    use InteractsWithVnpay;
     use RefreshDatabase;
 
     private User $guest;
@@ -54,8 +56,7 @@ class RefundProcessingUseCaseTest extends TestCase
 
         $this->deposit = Payment::factory()->create([
             'booking_id' => $this->booking->id,
-            'type' => 'deposit',
-            'deposit_amount' => 300000,
+            'amount' => 300000,
             'status' => 'paid',
         ]);
     }
@@ -365,21 +366,22 @@ class RefundProcessingUseCaseTest extends TestCase
         $this->assertSame(0, RefundTransaction::count());
     }
 
-    public function test_qd09_pending_transfer_proof_is_recorded_then_refunded(): void
+    public function test_qd09_vnpay_deposit_is_the_refund_source(): void
     {
-        $booking = Booking::factory()->create(['user_id' => $this->guest->id, 'status' => 'awaiting_deposit']);
-        $proof = Payment::factory()->create(['booking_id' => $booking->id, 'status' => 'pending', 'transaction_code' => 'DEP-PROOF01']);
-        $this->cancel(booking: $booking);
+        $booking = $this->awaitingDepositBooking(['user_id' => $this->guest->id, 'check_in_date' => today()->addDays(10)->toDateString(), 'check_out_date' => today()->addDays(12)->toDateString()]);
+        $this->get(route('vnpay.ipn', $this->vnpayResult($booking->depositPayment)))->assertJson(['RspCode' => '00']);
+        $vnpay = PaymentTransaction::where('booking_id', $booking->id)->sole();
+        $this->cancel(byHotel: true, booking: $booking);
 
         $this->actingAs($this->receptionist)->get(route('host.refunds.show', $booking))
-            ->assertSee('Minh chứng chuyển khoản DEP-PROOF01');
+            ->assertSee($vnpay->transaction_code.' · VNPay');
 
-        $this->refund(['source' => 'payment:'.$proof->id], booking: $booking)->assertSessionHas('success');
+        $this->refund(['source' => 'tx:'.$vnpay->id, 'method' => 'banking', 'reference_code' => 'FT-HOAN-01'] + self::BANK, booking: $booking)->assertSessionHas('success');
 
         $refund = RefundTransaction::sole();
-        $this->assertSame($proof->id, $refund->paymentTransaction->payment_id);
-        $this->assertSame('refunded', $refund->paymentTransaction->status);
-        $this->assertSame('refunded', $proof->fresh()->status);
+        $this->assertSame($vnpay->id, $refund->payment_transaction_id);
+        $this->assertSame('refunded', $vnpay->fresh()->status);
+        $this->assertSame('refunded', $booking->depositPayment->fresh()->status);
         $this->assertTrue($booking->cancellation()->first()->refund_completed);
     }
 
@@ -421,7 +423,7 @@ class RefundProcessingUseCaseTest extends TestCase
     public function test_walk_in_guest_without_account_gets_mail_at_contact_email(): void
     {
         $walkIn = Booking::factory()->create(['user_id' => null, 'source' => Booking::SOURCE_WALK_IN, 'status' => 'confirmed', 'contact_email' => 'khach@example.com']);
-        $deposit = Payment::factory()->create(['booking_id' => $walkIn->id, 'status' => 'paid', 'payment_method' => 'cash']);
+        $deposit = Payment::factory()->create(['booking_id' => $walkIn->id, 'status' => 'paid']);
         $this->cancel(byHotel: true, booking: $walkIn);
 
         $this->refund(['source' => 'tx:'.$deposit->transactions()->value('id')], booking: $walkIn)->assertSessionHas('success');

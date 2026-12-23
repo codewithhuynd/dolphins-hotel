@@ -243,7 +243,7 @@ class StayInfoUseCaseTest extends TestCase
 
     public function test_qd04_cannot_change_booking_code_or_payments(): void
     {
-        Payment::factory()->create(['booking_id' => $this->booking->id, 'status' => 'paid', 'deposit_amount' => 300000]);
+        Payment::factory()->create(['booking_id' => $this->booking->id, 'status' => 'paid', 'amount' => 300000]);
 
         $this->save($this->form(['phone' => '0999999999']) + [
             'booking_code' => 'BK-HACKED00',

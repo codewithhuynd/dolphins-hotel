@@ -43,7 +43,7 @@ class CheckInUseCaseTest extends TestCase
             'check_out_date' => today()->addDays(2)->toDateString(),
         ]);
 
-        Payment::factory()->create(['booking_id' => $this->booking->id, 'type' => 'deposit', 'deposit_amount' => 300000, 'status' => 'paid']);
+        Payment::factory()->create(['booking_id' => $this->booking->id, 'amount' => 300000, 'status' => 'paid']);
     }
 
     private function submit(array $overrides = [], ?User $user = null)

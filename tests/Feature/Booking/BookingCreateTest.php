@@ -26,10 +26,10 @@ class BookingCreateTest extends TestCase
             ->post(route('guest.bookings.store', $room), $this->payload() + ['action' => 'confirm']);
 
         $booking = Booking::firstOrFail();
-        $response->assertRedirect(route('guest.bookings.show', $booking));
+        $response->assertRedirectContains(config('vnpay.url'));
         $this->assertSame(800000.0, (float) $booking->total_price);
         $this->assertSame(200000.0, (float) $booking->deposit_amount);
-        $this->assertSame(0, Payment::count());
+        $this->assertSame(200000.0, Payment::sole()->amount);
     }
 
     public function test_guest_cannot_book_overlapping_dates(): void

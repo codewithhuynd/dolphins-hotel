@@ -58,18 +58,7 @@ class RefundService
                 'refundable' => $transaction->refundableAmount(),
             ]);
 
-        $pendingProofs = $booking->payments()
-            ->where('status', PaymentStatus::Pending->value)
-            ->whereDoesntHave('transactions')
-            ->get()
-            ->map(fn ($payment) => [
-                'key' => 'payment:'.$payment->id,
-                'label' => 'Minh chứng chuyển khoản '.$payment->transaction_code.' (chưa duyệt trước khi hủy)',
-                'amount' => (float) $payment->deposit_amount,
-                'refundable' => (float) $payment->deposit_amount,
-            ]);
-
-        return $transactions->concat($pendingProofs)
+        return $transactions
             ->filter(fn (array $source) => $source['refundable'] > 0)
             ->values();
     }
@@ -175,31 +164,6 @@ class RefundService
 
             if ($transaction) {
                 return $transaction;
-            }
-        }
-
-        if ($type === 'payment') {
-            $payment = $booking->payments()
-                ->whereKey((int) $id)
-                ->where('status', PaymentStatus::Pending->value)
-                ->whereDoesntHave('transactions')
-                ->lockForUpdate()
-                ->first();
-
-            if ($payment) {
-                $payment->forceFill(['status' => PaymentStatus::Paid->value, 'paid_at' => $payment->paid_at ?? now()])
-                    ->saveQuietly();
-
-                return $payment->transactions()->create([
-                    'transaction_code' => PaymentTransaction::generateCode(),
-                    'booking_id' => $booking->id,
-                    'amount' => $payment->deposit_amount,
-                    'method' => PaymentTransaction::METHOD_BANKING,
-                    'status' => PaymentTransaction::STATUS_SUCCESS,
-                    'note' => 'Ghi nhận khoản chuyển khoản theo minh chứng '.$payment->transaction_code.' khi xử lý hoàn tiền.',
-                    'recorded_by_user_id' => $staff->id,
-                    'recorded_at' => now(),
-                ]);
             }
         }
 

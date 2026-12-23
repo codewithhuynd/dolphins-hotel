@@ -1,6 +1,6 @@
 @extends('layouts.guest')
 
-@section('title', 'Danh Sách Phòng Nghỉ')
+@section('title', 'Các Loại Phòng')
 
 @push('styles')
     <link rel="stylesheet" href="{{ asset('css/pages/guest-rooms-index.css') }}">
@@ -25,7 +25,7 @@
             </div>
 
             <h1 class="font-serif-luxury text-3xl md:text-4xl text-navy font-semibold">
-                Danh Sách Phòng Nghỉ
+                Các Loại Phòng
             </h1>
 
         </div>
@@ -59,134 +59,83 @@
     @if($checkIn && $checkOut && ! $searchFailed)
         <p class="mb-8 text-charcoal">
             <i class="fa-solid fa-calendar-check text-ok mr-1"></i>
-            Có <strong class="text-navy">{{ $rooms->total() }}</strong> phòng còn trống
+            Có <strong class="text-navy">{{ $roomTypes->count() }}</strong> loại phòng còn chỗ
             từ <strong class="text-navy">{{ \Illuminate\Support\Carbon::parse($checkIn)->format('d/m/Y') }}</strong>
             đến <strong class="text-navy">{{ \Illuminate\Support\Carbon::parse($checkOut)->format('d/m/Y') }}</strong>
             ({{ $nights }} đêm){{ request('guests') ? ', cho '.(int) request('guests').' khách' : '' }}.
+            Khách sạn sẽ xếp phòng cụ thể khi bạn nhận phòng.
         </p>
     @endif
 
     @php
-    $roomImages = $rooms->mapWithKeys(function ($room) {
-    return [
-    $room->id => $room->images->pluck('image_path')->values()
-    ];
-    });
+        $roomImages = $roomTypes->mapWithKeys(fn ($type) => [$type->id => $type->images->pluck('image_path')->values()]);
+        $searchParams = ['check_in' => $checkIn, 'check_out' => $checkOut, 'guests' => request('guests')];
     @endphp
 
     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-8">
 
-        @forelse($rooms as $room)
+        @forelse($roomTypes as $type)
 
         <div class="luxury-card rounded-2xl overflow-hidden p-5 flex flex-col justify-between group">
 
             <div>
-
                 <div class="room-slider">
-
-                    @php
-                    $mainImage = $room->mainImage ?? $room->images->first();
-                    @endphp
-
+                    @php($mainImage = $type->mainImage ?? $type->images->first())
                     @if($mainImage)
-
-                    <img
-                        src="{{ asset('storage/'.$mainImage->image_path) }}"
-                        class="room-image slide-{{ $room->id }}"
-                        alt="{{ $room->room_name }}">
-
+                        <img src="{{ asset('storage/'.$mainImage->image_path) }}" class="room-image slide-{{ $type->id }}" alt="{{ $type->name }}">
                     @else
-
-                    <div class="room-image-empty">
-                        <i class="fa-solid fa-bed" aria-hidden="true"></i>
-                        <span>Chưa có ảnh</span>
-                    </div>
-
+                        <div class="room-image-empty">
+                            <i class="fa-solid fa-bed" aria-hidden="true"></i>
+                            <span>Chưa có ảnh</span>
+                        </div>
                     @endif
-
                 </div>
 
                 <div class="px-2">
-
                     <div class="flex items-center justify-between mb-3">
-
                         <span class="text-xs uppercase font-semibold tracking-wider text-muted bg-white px-3 py-1.5 rounded-lg border border-line">
-                            Mã: {{ $room->room_code }}
+                            Loại phòng
                         </span>
-
-                        <span class="text-xs font-semibold px-3 py-1.5 rounded-full border {{ $checkIn || $room->status === 'available' ? 'border-ok-line text-ok bg-ok-soft' : 'border-gold text-wait bg-wait-soft' }}">
-                            {{ $checkIn ? 'Còn trống' : $room->statusLabel() }}
+                        <span class="text-xs font-semibold px-3 py-1.5 rounded-full border border-ok-line text-ok bg-ok-soft">
+                            Còn {{ $type->available_count }} phòng
                         </span>
-
                     </div>
 
                     <h3 class="font-serif-luxury text-2xl text-navy font-medium mb-3 group-hover:text-ok transition-colors duration-300">
-
-                        {{ $room->room_name }}
-
+                        {{ $type->name }}
                     </h3>
 
                     <div class="space-y-2 border-t border-line pt-4 mb-5">
-
                         <div class="flex justify-between items-center text-xs">
-
-                            <span class="text-muted">
-                                Giá phòng
-                            </span>
-
-                            <span class="text-ok font-bold text-sm">
-
-                                {{ number_format($room->price) }} VND
-
-                            </span>
-
+                            <span class="text-muted">Giá mỗi đêm</span>
+                            <span class="text-ok font-bold text-sm">{{ number_format($type->price, 0, ',', '.') }} VND</span>
                         </div>
-
                         <div class="flex justify-between items-center text-xs">
-
-                            <span class="text-muted">
-                                Sức chứa
-                            </span>
-
-                            <span class="text-charcoal font-medium">
-
-                                {{ $room->capacity }} khách
-
-                            </span>
-
+                            <span class="text-muted">Sức chứa</span>
+                            <span class="text-charcoal font-medium">{{ $type->capacity }} khách</span>
                         </div>
-
                         @if($nights)
                             <div class="flex justify-between items-center text-xs">
-                                <span class="text-muted">Tạm tính {{ $nights }} đêm</span>
-                                <span class="text-navy font-bold text-sm">{{ number_format($room->price * $nights) }} VND</span>
+                                <span class="text-muted">Tổng dự kiến {{ $nights }} đêm</span>
+                                <span class="text-navy font-bold text-sm">{{ number_format($type->price * $nights, 0, ',', '.') }} VND</span>
                             </div>
                         @endif
-
                     </div>
-
                 </div>
-
             </div>
 
             <div class="px-2 pt-2">
-
-                @php($searchParams = ['check_in' => $checkIn, 'check_out' => $checkOut, 'guests' => request('guests')])
-
-                <a href="{{ route('rooms.show', ['room' => $room] + $searchParams) }}"
+                <a href="{{ route('room-types.show', ['roomType' => $type] + $searchParams) }}"
                     class="block w-full border border-line group-hover:border-ok-line bg-white hover:bg-navy-dark text-charcoal hover:text-white text-center font-semibold py-3.5 px-6 rounded-2xl transition-all duration-300 text-sm">
-
                     Xem Chi Tiết
-
                 </a>
 
                 @unless(auth()->user()?->isStaff())
-                <a href="{{ route('guest.bookings.create', ['room' => $room] + $searchParams) }}"
+                <a href="{{ route('guest.bookings.create', ['roomType' => $type] + $searchParams) }}"
                     class="block w-full mt-2 text-center font-semibold py-3 px-6 rounded-2xl bg-navy hover:bg-navy-dark text-white">
                     Đặt phòng
                 </a>
                 @endunless
-
             </div>
 
         </div>
@@ -194,34 +143,15 @@
         @empty
 
         <div class="col-span-full py-16 text-center">
-
-            <h3 class="font-serif-luxury text-2xl text-navy font-semibold mb-2">
-
-                Không tìm thấy phòng phù hợp
-
-            </h3>
-
+            <h3 class="font-serif-luxury text-2xl text-navy font-semibold mb-2">Không tìm thấy loại phòng phù hợp</h3>
             @unless($searchFailed)
-                <p class="text-muted">
-                    Hãy thử đổi ngày nhận / trả phòng, giảm số lượng khách hoặc bỏ bớt bộ lọc.
-                </p>
+                <p class="text-muted">Hãy thử đổi ngày nhận / trả phòng, giảm số lượng khách hoặc bỏ bớt bộ lọc.</p>
             @endunless
-
         </div>
 
         @endforelse
 
     </div>
-
-    @if($rooms->hasPages())
-
-    <div class="mt-16 flex justify-center">
-
-        {{ $rooms->links() }}
-
-    </div>
-
-    @endif
 
 </div>
 

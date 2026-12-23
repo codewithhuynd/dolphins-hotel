@@ -11,37 +11,6 @@ class BookingExpiryService
 {
     public function __construct(private BookingCancellationService $cancellations) {}
 
-    public function expireStalePending(): int
-    {
-        $hours = (int) config('hotel.pending_expire_hours', 48);
-
-        $bookings = Booking::query()
-            ->where('status', BookingStatus::Pending->value)
-            ->where(function ($query) use ($hours) {
-                $query->where('booked_at', '<=', now()->subHours($hours))
-                    ->orWhereDate('check_in_date', '<', today());
-            })
-            ->with('user')
-            ->get();
-
-        foreach ($bookings as $booking) {
-            $this->cancellations->cancel(
-                $booking,
-                byHotel: true,
-                userId: null,
-                reason: 'Hệ thống tự hủy: khách sạn chưa xác nhận yêu cầu kịp thời.',
-                system: true,
-            );
-
-            notifyUser($booking->user, 'Booking đã tự động huỷ', 'Booking #'.$booking->booking_code.' chưa được khách sạn xác nhận kịp thời nên đã tự động huỷ. Bạn có thể đặt lại phòng khác.', 'warning', [
-                'booking_id' => $booking->id,
-                'booking_code' => $booking->booking_code,
-            ]);
-        }
-
-        return $bookings->count();
-    }
-
     public function markNoShows(): int
     {
         $bookings = Booking::query()
@@ -85,7 +54,6 @@ class BookingExpiryService
     public function run(): array
     {
         return [
-            'pending' => $this->expireStalePending(),
             'no_show' => $this->markNoShows(),
         ];
     }

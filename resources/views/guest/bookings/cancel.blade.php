@@ -126,7 +126,7 @@
     <h1>Hủy đặt phòng</h1>
 
     <div class="info-group">
-        <p><strong>Phòng:</strong> {{ $booking->room->room_name }}</p>
+        <p><strong>Loại phòng:</strong> {{ $booking->roomTypeLabel() }}{{ $booking->room ? ' · Phòng '.$booking->room->room_code : '' }}</p>
         <p><strong>Mã đặt phòng:</strong> {{ $booking->booking_code }}</p>
     </div>
 

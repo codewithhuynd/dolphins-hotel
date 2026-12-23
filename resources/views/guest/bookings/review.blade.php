@@ -1,7 +1,7 @@
 @extends('layouts.guest')
 
 @section('title')
-Xem lại đặt phòng - {{ $room->room_name }}
+Xem lại đặt phòng - {{ $roomType->name }}
 @endsection
 
 @push('styles')
@@ -26,12 +26,12 @@ Xem lại đặt phòng - {{ $room->room_name }}
         <h1 class="font-serif-luxury form-title">Xem lại đặt phòng</h1>
 
         <p class="text-muted mb-8">
-            Vui lòng kiểm tra kỹ. Đơn đặt phòng <strong>chỉ được tạo khi bạn bấm "Xác nhận đặt phòng"</strong>.
+            Vui lòng kiểm tra kỹ. Đơn đặt phòng <strong>chỉ được tạo khi bạn bấm "Đặt phòng và thanh toán"</strong>.
         </p>
 
         <div class="grid sm:grid-cols-2 gap-4 mb-8 text-sm">
-            <div class="meta-box"><span class="text-muted">Phòng</span><strong class="text-charcoal">{{ $room->room_name }} ({{ $room->room_code }})</strong></div>
-            <div class="meta-box"><span class="text-muted">Số khách</span><strong class="text-charcoal">{{ $data['guest_count'] }} / tối đa {{ $room->capacity }}</strong></div>
+            <div class="meta-box"><span class="text-muted">Loại phòng</span><strong class="text-charcoal">{{ $roomType->name }}</strong></div>
+            <div class="meta-box"><span class="text-muted">Số khách</span><strong class="text-charcoal">{{ $data['guest_count'] }} / tối đa {{ $roomType->capacity }}</strong></div>
             <div class="meta-box"><span class="text-muted">Nhận phòng</span><strong class="text-charcoal">{{ $checkIn->format('d/m/Y') }}</strong></div>
             <div class="meta-box"><span class="text-muted">Trả phòng</span><strong class="text-charcoal">{{ $checkOut->format('d/m/Y') }}</strong></div>
             <div class="meta-box"><span class="text-muted">Người liên hệ</span><strong class="text-charcoal">{{ $data['contact_name'] }}</strong></div>
@@ -70,11 +70,12 @@ Xem lại đặt phòng - {{ $room->room_name }}
 
         <div class="mb-8 rounded-2xl border border-line bg-navy-soft p-4 text-sm text-navy leading-6">
             <i class="fa-solid fa-circle-info mr-1"></i>
-            Sau khi xác nhận, đơn ở trạng thái <strong>Chờ xác nhận</strong>. <strong>Bạn chưa phải thanh toán ngay</strong>:
-            khi khách sạn xác nhận đơn, bạn sẽ được thông báo để chuyển tiền cọc.
+            Bấm <strong>Đặt phòng và thanh toán</strong>, bạn được chuyển sang cổng <strong>VNPay</strong> để thanh toán tiền cọc.
+            Phòng được giữ trong <strong>{{ config('hotel.online_payment_hold_minutes', 15) }} phút</strong>; thanh toán thành công thì đơn
+            <strong>tự động được xác nhận</strong>, quá hạn chưa thanh toán thì đơn tự hủy.
         </div>
 
-        <form method="POST" action="{{ route('guest.bookings.store', $room) }}">
+        <form method="POST" action="{{ route('guest.bookings.store', $roomType) }}">
             @csrf
             @foreach(['check_in_date', 'check_out_date', 'guest_count', 'contact_name', 'contact_phone', 'contact_email', 'note'] as $field)
                 <input type="hidden" name="{{ $field }}" value="{{ $data[$field] ?? '' }}">
@@ -88,8 +89,8 @@ Xem lại đặt phòng - {{ $room->room_name }}
                 </button>
 
                 <button type="submit" name="action" value="confirm" class="submit-btn btn-shimmer">
-                    <i class="fa-solid fa-check mr-2"></i>
-                    Xác nhận đặt phòng
+                    <i class="fa-solid fa-credit-card mr-2"></i>
+                    Đặt phòng và thanh toán
                 </button>
             </div>
         </form>

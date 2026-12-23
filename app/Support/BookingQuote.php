@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\Models\Room;
+use App\Models\RoomType;
 use Illuminate\Support\Carbon;
 
 final class BookingQuote
@@ -15,11 +16,12 @@ final class BookingQuote
         public readonly float $depositAmount,
     ) {}
 
-    public static function make(Room $room, string $checkIn, string $checkOut): self
+    public static function make(RoomType|Room $type, string $checkIn, string $checkOut): self
     {
+        $type = $type instanceof Room ? $type->roomType : $type;
         $nights = (int) Carbon::parse($checkIn)->diffInDays(Carbon::parse($checkOut));
 
-        $roomPrice = (float) $room->price;
+        $roomPrice = (float) RoomType::query()->whereKey($type->id)->value('price');
         $totalPrice = $roomPrice * $nights;
 
         $depositPercent = (float) getSetting('deposit_percent', 30);

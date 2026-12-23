@@ -427,7 +427,7 @@
 
                     @php
 
-                    $statusText = 'Chờ xác nhận';
+                    $statusText = $booking->displayStatusLabel();
                     $statusBg = '#FBF0D9';
                     $statusColor = '#7A5A12';
 
@@ -441,12 +441,6 @@
                         $statusText = 'Đã nhận phòng';
                         $statusBg = '#E4EAF2';
                         $statusColor = '#142844';
-                    }
-
-                    if($booking->status === 'checked_out') {
-                        $statusText = 'Đã trả phòng';
-                        $statusBg = '#F5EEDF';
-                        $statusColor = '#856830';
                     }
 
                     if($booking->status === 'completed') {
@@ -483,7 +477,7 @@
                             font-weight:700;
                             color:#1C3557;
                         ">
-                            <i class="fa-solid fa-bed" aria-hidden="true"></i> {{ $booking->room->room_name ?? 'Không có dữ liệu' }}
+                            <i class="fa-solid fa-bed" aria-hidden="true"></i> {{ $booking->roomTypeLabel() }}{{ $booking->room ? ' · '.$booking->room->room_code : '' }}
                         </td>
 
                         <td style="

@@ -15,8 +15,7 @@ class DepositPaymentService
     public function expireOverduePayments(): int
     {
         $payments = Payment::query()
-            ->deposit()
-            ->whereIn('status', [PaymentStatus::Unpaid->value, PaymentStatus::PendingCash->value])
+            ->where('status', PaymentStatus::Unpaid->value)
             ->whereNotNull('deposit_deadline')
             ->where('deposit_deadline', '<=', now())
             ->with('booking')
@@ -27,12 +26,12 @@ class DepositPaymentService
         foreach ($payments as $payment) {
             $booking = $payment->booking;
 
-            if ($booking?->hasStatus(BookingStatus::Pending, BookingStatus::AwaitingDeposit)) {
+            if ($booking?->hasStatus(BookingStatus::AwaitingDeposit)) {
                 $cancellation = $this->cancellations->cancel(
                     $booking,
                     byHotel: true,
                     userId: null,
-                    reason: 'Hệ thống tự hủy: quá hạn đặt cọc ('.$payment->deposit_deadline->format('H:i d/m/Y').').',
+                    reason: 'Hệ thống tự hủy: quá hạn thanh toán cọc ('.$payment->deposit_deadline->format('H:i d/m/Y').').',
                     system: true,
                 );
 

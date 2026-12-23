@@ -2,7 +2,6 @@
 
 namespace App\Http\Requests;
 
-use App\Enums\BookingStatus;
 use App\Models\Booking;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Carbon;
@@ -25,7 +24,7 @@ class StoreBookingRequest extends FormRequest
 
     public function rules(): array
     {
-        $capacity = $this->route('room')->capacity;
+        $capacity = $this->route('roomType')->capacity;
 
         return [
             'check_in_date' => ['required', 'date', 'after_or_equal:today'],
@@ -53,12 +52,12 @@ class StoreBookingRequest extends FormRequest
                     $validator->errors()->add('check_out_date', 'Mỗi lần đặt trực tuyến tối đa '.$maxNights.' đêm. Lưu trú dài hơn vui lòng liên hệ lễ tân.');
                 }
 
-                $maxPending = (int) config('hotel.max_pending_bookings_per_guest', 3);
-                $pending = Booking::where('user_id', $this->user()?->id)->where('status', BookingStatus::Pending->value)->count();
+                $maxUnpaid = (int) config('hotel.max_unpaid_bookings_per_guest', 3);
+                $unpaid = Booking::where('user_id', $this->user()?->id)->holdingForDeposit()->count();
 
-                if ($pending >= $maxPending) {
-                    $validator->errors()->add('room', 'Bạn đang có '.$pending.' yêu cầu đặt phòng chờ khách sạn xác nhận (tối đa '.$maxPending
-                        .'). Vui lòng chờ khách sạn xử lý hoặc hủy bớt yêu cầu trước khi đặt thêm.');
+                if ($unpaid >= $maxUnpaid) {
+                    $validator->errors()->add('room', 'Bạn đang có '.$unpaid.' đơn chờ thanh toán cọc (tối đa '.$maxUnpaid
+                        .'). Vui lòng thanh toán hoặc hủy bớt đơn trước khi đặt thêm.');
                 }
             },
         ];
@@ -66,7 +65,7 @@ class StoreBookingRequest extends FormRequest
 
     public function messages(): array
     {
-        $capacity = $this->route('room')->capacity;
+        $capacity = $this->route('roomType')->capacity;
 
         return [
             'check_in_date.required' => 'Vui lòng chọn ngày nhận phòng.',
@@ -80,7 +79,7 @@ class StoreBookingRequest extends FormRequest
             'guest_count.required' => 'Vui lòng nhập số lượng khách.',
             'guest_count.integer' => 'Số lượng khách phải là số nguyên.',
             'guest_count.min' => 'Số lượng khách tối thiểu là 1.',
-            'guest_count.max' => 'Số lượng khách vượt quá sức chứa của phòng (tối đa '.$capacity.' khách).',
+            'guest_count.max' => 'Số lượng khách vượt quá sức chứa của loại phòng (tối đa '.$capacity.' khách).',
 
             'contact_name.required' => 'Vui lòng nhập tên người liên hệ.',
             'contact_name.string' => 'Tên người liên hệ không hợp lệ.',

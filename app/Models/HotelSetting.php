@@ -8,7 +8,10 @@ use Illuminate\Support\Facades\Cache;
 class HotelSetting extends Model
 {
     public const DEFAULTS = [
+        'hotel_name' => 'Dolphins Hotel',
         'deposit_percent' => 30,
+        'check_in_time' => '14:00',
+        'check_out_time' => '12:00',
         'hero_title' => 'Tìm khách sạn phù hợp cho bạn',
         'hero_description' => 'Đặt phòng nhanh chóng, dễ dàng và tiện lợi.',
         'hotline' => '+84 123 456 789',
@@ -33,7 +36,10 @@ class HotelSetting extends Model
     }
 
     protected $fillable = [
+        'hotel_name',
         'deposit_percent',
+        'check_in_time',
+        'check_out_time',
         'hero_title',
         'hero_description',
         'hero_image',
@@ -49,6 +55,21 @@ class HotelSetting extends Model
         'hotel_address',
         'google_map_embed',
     ];
+
+    public function displayName(): string
+    {
+        return trim((string) $this->hotel_name) ?: (string) config('app.name', self::DEFAULTS['hotel_name']);
+    }
+
+    public function checkInTimeLabel(): string
+    {
+        return substr((string) ($this->check_in_time ?: self::DEFAULTS['check_in_time']), 0, 5);
+    }
+
+    public function checkOutTimeLabel(): string
+    {
+        return substr((string) ($this->check_out_time ?: self::DEFAULTS['check_out_time']), 0, 5);
+    }
 
     public static function extractMapEmbedUrl(?string $value): ?string
     {

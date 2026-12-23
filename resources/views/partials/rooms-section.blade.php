@@ -2,9 +2,9 @@
 
     <div class="section-title">
         <div>
-            <h2>Phòng</h2>
+            <h2>Loại phòng</h2>
         </div>
-        @if (!request()->anyFilled(['keyword', 'price', 'capacity', 'status', 'sort_price', 'sort_time']))
+        @if (!request()->anyFilled(['keyword', 'price', 'capacity', 'sort_price', 'sort_time']))
         <a href="{{ route('rooms.index') }}" class="btn btn-white">
             Xem tất cả
         </a>
@@ -27,7 +27,7 @@
                     src="{{ asset('storage/' . $image->image_path) }}"
                     class="room-image slide-image slide-{{ $room->id }}"
                     style="{{ $index !== 0 ? 'display:none;' : '' }}"
-                    alt="{{ $room->room_name }}">
+                    alt="{{ $room->name }}">
 
                 @endforeach
 
@@ -58,11 +58,11 @@
             <div class="room-content">
 
                 <h3>
-                    {{ $room->room_name }}
+                    {{ $room->name }}
                 </h3>
 
                 <div class="price">
-                    {{ number_format($room->price) }} VND
+                    {{ number_format($room->price, 0, ',', '.') }} VND
                 </div>
 
                 <div class="meta">
@@ -73,14 +73,14 @@
                     </p>
 
                     <p>
-                        <strong>Mã phòng:</strong>
-                        {{ $room->room_code }}
+                        <strong>Còn:</strong>
+                        {{ $room->available_count }} phòng
                     </p>
 
                 </div>
 
                 <a
-                    href="{{ route('rooms.show', $room) }}"
+                    href="{{ route('room-types.show', $room) }}"
                     class="btn btn-dark">
                     Xem chi tiết
                 </a>

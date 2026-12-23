@@ -20,9 +20,7 @@ class StatisticsServiceTest extends TestCase
         $booking = $this->createBooking('2026-05-12', '2026-05-14', 'confirmed');
         Payment::create([
             'booking_id' => $booking->id,
-            'type' => 'deposit',
-            'deposit_amount' => 125000,
-            'payment_method' => 'banking',
+            'amount' => 125000,
             'status' => 'paid',
             'paid_at' => '2026-05-20 12:00:00',
         ]);
@@ -74,7 +72,7 @@ class StatisticsServiceTest extends TestCase
 
     private function createRoom(string $code): Room
     {
-        return Room::create([
+        return Room::factory()->create([
             'room_code' => $code,
             'room_name' => $code,
             'description' => 'Phòng thống kê',
@@ -88,7 +86,7 @@ class StatisticsServiceTest extends TestCase
     {
         $room = Room::factory()->create();
 
-        foreach (['pending', 'awaiting_deposit'] as $status) {
+        foreach (['awaiting_deposit'] as $status) {
             Booking::factory()->create([
                 'room_id' => $room->id,
                 'status' => $status,

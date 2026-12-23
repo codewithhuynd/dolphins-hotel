@@ -3,7 +3,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Hóa đơn {{ $booking->booking_code }}</title>
+    <title>Phiếu thanh toán {{ $booking->booking_code }}</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;600;700&family=Lora:wght@600&display=swap">
     <style>
@@ -47,13 +47,13 @@
 
 <div class="toolbar">
     <a href="{{ $backUrl }}" class="btn-back">← Quay lại</a>
-    <button type="button" class="btn-print" onclick="window.print()">In hóa đơn</button>
+    <button type="button" class="btn-print" onclick="window.print()">In phiếu thanh toán</button>
 </div>
 
 <div class="page">
     <header>
         <div>
-            <h1>{{ config('app.name') }}</h1>
+            <h1>{{ $setting->displayName() }}</h1>
             <div class="muted">{{ $setting->hotel_address ?: $setting->address }}</div>
             <div class="muted">
                 @if($setting->hotline) Hotline: {{ $setting->hotline }} @endif
@@ -61,8 +61,9 @@
             </div>
         </div>
         <div style="text-align:right;">
-            <h1>HÓA ĐƠN LƯU TRÚ</h1>
-            <div>Số: <strong>HD-{{ substr($booking->booking_code, 3) }}</strong></div>
+            <h1>PHIẾU THANH TOÁN</h1>
+            <div class="muted" style="font-weight:700;">Không phải hóa đơn GTGT</div>
+            <div>Số: <strong>PTT-{{ substr($booking->booking_code, 3) }}</strong></div>
             <div class="muted">Ngày lập: {{ ($booking->checked_out_at ?? now())->format('d/m/Y H:i') }}</div>
             <span class="badge {{ $isDraft ? 'badge-draft' : 'badge-final' }}">{{ $isDraft ? 'TẠM TÍNH - khách đang lưu trú' : 'Đã trả phòng' }}</span>
         </div>
@@ -72,7 +73,7 @@
         <div><span>Khách hàng:</span> <strong>{{ $booking->customerName() }}</strong></div>
         <div><span>Mã đặt phòng:</span> <strong>{{ $booking->booking_code }}</strong></div>
         <div><span>Điện thoại:</span> {{ $booking->contact_phone }}</div>
-        <div><span>Phòng:</span> {{ $booking->room ? $booking->room->room_code.' - '.$booking->room->room_name : '—' }}</div>
+        <div><span>Phòng:</span> {{ $booking->room ? $booking->room->room_code.' - '.$booking->room->room_name : $booking->roomTypeLabel() }}</div>
         <div><span>Nhận phòng:</span> {{ $booking->check_in_date->format('d/m/Y') }}</div>
         <div>
             <span>Trả phòng:</span> {{ $booking->check_out_date->format('d/m/Y') }}
@@ -94,7 +95,7 @@
         <tbody>
             <tr>
                 <td>1</td>
-                <td>Tiền phòng (giá lúc đặt)@if($booking->leftEarly())<div class="muted">Trả phòng sớm: tính theo số đêm đã đặt</div>@endif</td>
+                <td>Tiền phòng (giá lúc đặt)@if($booking->leftEarly())<div class="muted">Trả phòng sớm ngày {{ $booking->check_out_date->format('d/m/Y') }} (đặt đến {{ $booking->original_check_out_date->format('d/m/Y') }}): không giảm tiền phòng, tính theo số đêm đã đặt (QĐ14).</div>@endif</td>
                 <td class="num">{{ $booking->nights() }} đêm</td>
                 <td class="num">{{ $money($booking->room_price) }}</td>
                 <td class="num">{{ $money($booking->total_price) }}</td>
@@ -138,8 +139,9 @@
     </table>
 
     <p class="footer">
-        Chứng từ thanh toán nội bộ của khách sạn, không thay thế hóa đơn giá trị gia tăng (VAT).
-        Cảm ơn quý khách đã lưu trú tại {{ config('app.name') }}.
+        Phiếu thanh toán nội bộ của khách sạn — không phải hóa đơn GTGT (VAT).
+        Giờ nhận phòng từ {{ $setting->checkInTimeLabel() }}, trả phòng trước {{ $setting->checkOutTimeLabel() }}.
+        Cảm ơn quý khách đã lưu trú tại {{ $setting->displayName() }}.
     </p>
 </div>
 </body>

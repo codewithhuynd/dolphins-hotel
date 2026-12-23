@@ -62,7 +62,7 @@
                             {{ $booking->customerName() }}
                             <div class="muted">{{ $booking->contact_phone }}</div>
                         </td>
-                        <td>{{ $booking->room?->room_name ?? '—' }}</td>
+                        <td>{{ $booking->roomTypeLabel() }} · {{ $booking->roomLabel() }}</td>
                         <td>{{ $booking->displayStatusLabel() }}</td>
                         <td class="money">{{ number_format($booking->grandTotal(), 0, ',', '.') }}</td>
                         <td class="money" style="color:#1F6B3A;">{{ number_format($paid, 0, ',', '.') }}</td>

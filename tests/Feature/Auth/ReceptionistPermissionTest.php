@@ -9,16 +9,19 @@ use App\Models\Payment;
 use App\Models\PaymentMethod;
 use App\Models\Review;
 use App\Models\Room;
-use App\Models\RoomImage;
+use App\Models\RoomTypeImage;
 use App\Models\User;
 use App\Notifications\SystemNotification;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Route;
+use Tests\Concerns\InteractsWithVnpay;
 use Tests\TestCase;
 
 class ReceptionistPermissionTest extends TestCase
 {
+    use InteractsWithVnpay;
     use RefreshDatabase;
 
     private User $host;
@@ -60,7 +63,7 @@ class ReceptionistPermissionTest extends TestCase
     private function receptionistPages(): array
     {
         $booking = Booking::factory()->create(['user_id' => $this->guest->id]);
-        $payment = $this->createDepositPayment($booking, 'pending');
+        $payment = $this->createDepositPayment($booking, 'unpaid');
         $message = ContactMessage::create(['name' => 'Khách', 'email' => 'khach@example.com', 'message' => 'Xin chào', 'status' => 'unread']);
 
         return [
@@ -80,10 +83,8 @@ class ReceptionistPermissionTest extends TestCase
     {
         return Payment::create([
             'booking_id' => $booking->id,
-            'type' => 'deposit',
             'transaction_code' => 'DEP-'.$booking->id,
-            'deposit_amount' => 300000,
-            'payment_method' => 'banking',
+            'amount' => 300000,
             'status' => $status,
             'deposit_deadline' => now()->addDay(),
         ]);
@@ -99,8 +100,8 @@ class ReceptionistPermissionTest extends TestCase
     public function test_receptionist_cannot_perform_host_only_actions(): void
     {
         $room = Room::factory()->create();
-        $image = RoomImage::create(['room_id' => $room->id, 'image_path' => 'rooms/a.jpg', 'is_main' => true]);
-        $booking = Booking::factory()->create(['user_id' => $this->guest->id, 'status' => 'checked_out']);
+        $image = RoomTypeImage::create(['room_type_id' => $room->room_type_id, 'image_path' => 'room-types/a.jpg', 'is_main' => true]);
+        $booking = Booking::factory()->create(['user_id' => $this->guest->id, 'status' => 'completed']);
         $review = Review::create(['booking_id' => $booking->id, 'user_id' => $this->guest->id, 'room_id' => $booking->room_id, 'rating' => 5]);
         $cancellation = BookingCancellation::create([
             'booking_id' => $booking->id,
@@ -114,12 +115,15 @@ class ReceptionistPermissionTest extends TestCase
         $message = ContactMessage::create(['name' => 'Khách', 'email' => 'khach@example.com', 'message' => 'Xin chào', 'status' => 'unread']);
 
         $actions = [
-            ['post', route('host.rooms.store'), ['room_code' => 'P1', 'room_name' => 'A', 'price' => 1, 'capacity' => 1, 'status' => 'available']],
-            ['put', route('host.rooms.update', $room), ['room_name' => 'Đổi tên']],
+            ['post', route('host.rooms.store'), ['room_code' => 'P1', 'room_type_id' => $room->room_type_id, 'floor' => 1, 'status' => 'available']],
+            ['put', route('host.rooms.update', $room), ['note' => 'Đổi ghi chú']],
             ['delete', route('host.rooms.destroy', $room), []],
-            ['post', route('host.rooms.images.store', $room), []],
-            ['post', route('host.rooms.images.main', $image), []],
-            ['delete', route('host.rooms.images.destroy', $image), []],
+            ['post', route('host.room-types.store'), ['name' => 'X', 'price' => 1, 'capacity' => 1]],
+            ['put', route('host.room-types.update', $room->room_type_id), ['name' => 'Đổi tên']],
+            ['delete', route('host.room-types.destroy', $room->room_type_id), []],
+            ['post', route('host.room-types.images.store', $room->room_type_id), []],
+            ['post', route('host.room-type-images.main', $image), []],
+            ['delete', route('host.room-type-images.destroy', $image), []],
             ['post', route('host.refunds.approve', $booking), []],
             ['post', route('host.reviews.toggle', $review), []],
             ['delete', route('host.users.destroy', $this->guest), []],
@@ -150,34 +154,39 @@ class ReceptionistPermissionTest extends TestCase
         }
     }
 
-    public function test_receptionist_can_confirm_booking(): void
+    public function test_receptionist_can_collect_deposit_at_counter(): void
     {
-        $booking = Booking::factory()->create(['user_id' => $this->guest->id, 'status' => 'pending']);
+        $booking = Booking::factory()->create(['user_id' => $this->guest->id, 'status' => 'awaiting_deposit', 'deposit_amount' => 300000]);
+        $payment = $this->createDepositPayment($booking, 'unpaid');
 
         $this->actingAs($this->receptionist)
-            ->post(route('host.bookings.confirm', $booking))
-            ->assertSessionHas('success');
-
-        $this->assertSame('awaiting_deposit', $booking->fresh()->status);
-    }
-
-    public function test_receptionist_can_confirm_payment(): void
-    {
-        Mail::fake();
-        $booking = Booking::factory()->create(['user_id' => $this->guest->id, 'status' => 'awaiting_deposit']);
-        $payment = $this->createDepositPayment($booking, 'pending');
-
-        $this->actingAs($this->receptionist)
-            ->post(route('host.payments.confirm', $payment), $this->confirmDepositData($payment))
+            ->post(route('host.payments.record.store', $booking), [
+                'amount' => 300000,
+                'method' => 'banking',
+                'reference_code' => 'FT-QUAY-01',
+                'received_confirmed' => '1',
+                'idempotency_key' => 'counter-deposit',
+                'action' => 'confirm',
+            ])
             ->assertSessionHas('success');
 
         $this->assertSame('paid', $payment->fresh()->status);
         $this->assertSame('confirmed', $booking->fresh()->status);
     }
 
+    public function test_receptionist_cannot_confirm_booking_or_approve_proof_anymore(): void
+    {
+        $this->assertFalse(Route::has('host.bookings.confirm'));
+        $this->assertFalse(Route::has('host.payments.confirm'));
+
+        $booking = Booking::factory()->create(['user_id' => $this->guest->id, 'status' => 'awaiting_deposit']);
+        $this->actingAs($this->receptionist)->post('/host/bookings/'.$booking->id.'/confirm')->assertNotFound();
+        $this->assertSame('awaiting_deposit', $booking->fresh()->status);
+    }
+
     public function test_receptionist_can_cancel_booking(): void
     {
-        $booking = Booking::factory()->create(['user_id' => $this->guest->id, 'status' => 'pending']);
+        $booking = Booking::factory()->create(['user_id' => $this->guest->id, 'status' => 'awaiting_deposit']);
 
         $this->actingAs($this->receptionist)
             ->post(route('host.bookings.cancel', $booking), ['reason' => 'Khách gọi điện báo huỷ'])
@@ -318,7 +327,11 @@ class ReceptionistPermissionTest extends TestCase
         ])->assertRedirect();
         $this->assertSame(1, Booking::count());
 
-        Notification::assertSentTo([$this->host, $this->receptionist], SystemNotification::class);
-        Notification::assertNotSentTo($this->guest, SystemNotification::class);
+        Notification::assertNothingSent();
+
+        $this->get(route('vnpay.ipn', $this->vnpayResult(Booking::sole()->depositPayment)))->assertJson(['RspCode' => '00']);
+
+        Notification::assertSentTo([$this->host, $this->receptionist], SystemNotification::class,
+            fn (SystemNotification $notification) => $notification->title === 'Đơn mới cần xếp phòng');
     }
 }

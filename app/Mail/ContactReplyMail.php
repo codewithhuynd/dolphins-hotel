@@ -33,7 +33,7 @@ class ContactReplyMail extends Mailable
                 'guestName' => $this->contactMessage->name ?? 'Khách hàng',
                 'replyMessage' => $this->replyMessage,
                 'originalMessage' => $this->contactMessage->message ?? '',
-                'hotelName' => config('app.name', 'Dolphins Hotel'),
+                'hotelName' => \App\Models\HotelSetting::current()->displayName(),
             ],
         );
     }

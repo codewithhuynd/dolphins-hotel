@@ -19,7 +19,7 @@ class ReviewController extends Controller
             return back()->with('error', 'Bạn chỉ có thể đánh giá sau khi đã check-out.');
         }
 
-        if (! $booking->room_id) {
+        if (! $booking->room_id || ! $booking->room_type_id) {
             return back()->with('error', 'Phòng của booking này không còn tồn tại.');
         }
 
@@ -37,6 +37,7 @@ class ReviewController extends Controller
             [
                 'user_id' => Auth::id(),
                 'room_id' => $booking->room_id,
+                'room_type_id' => $booking->room_type_id,
                 'rating' => $validated['rating'],
                 'comment' => $validated['comment'] ?? null,
             ]

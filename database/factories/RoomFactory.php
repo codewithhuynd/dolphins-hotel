@@ -3,6 +3,7 @@
 namespace Database\Factories;
 
 use App\Models\Room;
+use App\Models\RoomType;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 class RoomFactory extends Factory
@@ -12,12 +13,22 @@ class RoomFactory extends Factory
     public function definition(): array
     {
         return [
+            'room_type_id' => fn (array $attributes) => RoomType::factory()->create(array_filter([
+                'price' => $attributes['price'] ?? null,
+                'capacity' => $attributes['capacity'] ?? null,
+                'name' => isset($attributes['room_name']) && ! RoomType::where('name', $attributes['room_name'])->exists()
+                    ? $attributes['room_name']
+                    : null,
+            ], fn ($value) => $value !== null))->id,
             'room_code' => 'R-'.strtoupper(fake()->unique()->bothify('####')),
-            'room_name' => fake()->words(2, true),
-            'description' => fake()->sentence(),
-            'price' => 500000,
-            'capacity' => 2,
+            'floor' => 1,
+            'note' => null,
             'status' => 'available',
         ];
+    }
+
+    public function ofType(RoomType $type): static
+    {
+        return $this->state(['room_type_id' => $type->id]);
     }
 }

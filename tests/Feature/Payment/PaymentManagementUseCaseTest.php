@@ -8,10 +8,12 @@ use App\Models\PaymentTransaction;
 use App\Models\Room;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Concerns\InteractsWithVnpay;
 use Tests\TestCase;
 
 class PaymentManagementUseCaseTest extends TestCase
 {
+    use InteractsWithVnpay;
     use RefreshDatabase;
 
     private User $guest;
@@ -41,8 +43,7 @@ class PaymentManagementUseCaseTest extends TestCase
 
         $this->deposit = Payment::factory()->create([
             'booking_id' => $this->booking->id,
-            'type' => 'deposit',
-            'deposit_amount' => 300000,
+            'amount' => 300000,
             'status' => 'unpaid',
         ]);
     }
@@ -75,7 +76,7 @@ class PaymentManagementUseCaseTest extends TestCase
 
     public function test_steps_1_to_3_list_shows_bookings_with_payment_status(): void
     {
-        Booking::factory()->create(['booking_code' => 'BK-PENDING9', 'status' => 'pending']);
+        Booking::factory()->create(['booking_code' => 'BK-HOLD0009', 'status' => 'awaiting_deposit']);
 
         $this->actingAs($this->receptionist)->get(route('host.payments.bookings'))
             ->assertOk()
@@ -84,7 +85,7 @@ class PaymentManagementUseCaseTest extends TestCase
             ->assertSee('1.000.000')
             ->assertSee('Chưa thanh toán')
             ->assertSee('Thu tiền')
-            ->assertDontSee('BK-PENDING9');
+            ->assertSee('BK-HOLD0009');
     }
 
     public function test_step_3_search_by_exact_code_opens_payment_page(): void
@@ -97,7 +98,7 @@ class PaymentManagementUseCaseTest extends TestCase
     public function test_filter_owing_and_paid(): void
     {
         $paidBooking = Booking::factory()->create(['booking_code' => 'BK-PAIDFULL', 'status' => 'completed', 'total_price' => 500000]);
-        Payment::factory()->create(['booking_id' => $paidBooking->id, 'type' => 'final', 'deposit_amount' => 500000, 'status' => 'paid']);
+        Payment::factory()->create(['booking_id' => $paidBooking->id, 'amount' => 500000, 'status' => 'paid']);
 
         $this->actingAs($this->receptionist)->get(route('host.payments.bookings', ['state' => 'owing']))
             ->assertSee('BK-PAYTEST1')->assertDontSee('BK-PAIDFULL');
@@ -277,14 +278,11 @@ class PaymentManagementUseCaseTest extends TestCase
         $this->assertSame(1, PaymentTransaction::count());
     }
 
-    public function test_pending_or_cancelled_booking_cannot_receive_payment(): void
+    public function test_cancelled_booking_cannot_receive_payment(): void
     {
         $this->booking->update(['status' => 'cancelled']);
 
         $this->pay('confirm')->assertSessionHasErrors(['booking' => 'Phiếu đặt phòng đã bị huỷ, không thể ghi nhận thanh toán.']);
-
-        $this->booking->update(['status' => 'pending']);
-        $this->pay('confirm')->assertSessionHasErrors(['booking' => 'Phiếu đặt phòng chưa được xác nhận nên chưa thể thu tiền.']);
 
         $this->assertSame(0, PaymentTransaction::count());
     }
@@ -351,18 +349,24 @@ class PaymentManagementUseCaseTest extends TestCase
         $this->assertSame(0.0, $walkIn->fresh()->remainingToPay());
     }
 
-    public function test_proof_confirmation_flow_also_records_one_transaction(): void
+    public function test_vnpay_deposit_and_counter_payment_share_one_ledger(): void
     {
-        $this->deposit->update(['status' => 'pending', 'payment_method' => 'banking']);
+        $this->deposit->update(['gateway_txn_ref' => 'BK-PAYTEST1-1']);
 
-        $data = $this->confirmDepositData($this->deposit);
-        $this->actingAs($this->receptionist)->post(route('host.payments.confirm', $this->deposit), $data);
-        $this->post(route('host.payments.confirm', $this->deposit), $data);
+        $data = $this->vnpayResult($this->deposit);
+        $this->get(route('vnpay.ipn', $data))->assertJson(['RspCode' => '00']);
+        $this->get(route('vnpay.ipn', $data))->assertJson(['RspCode' => '02']);
 
-        $transaction = PaymentTransaction::sole();
-        $this->assertSame(300000.0, (float) $transaction->amount);
-        $this->assertSame('banking', $transaction->method);
-        $this->assertSame($this->receptionist->id, $transaction->recorded_by_user_id);
+        $vnpay = PaymentTransaction::sole();
+        $this->assertSame(300000.0, (float) $vnpay->amount);
+        $this->assertSame('vnpay', $vnpay->method);
+        $this->assertNull($vnpay->recorded_by_user_id);
         $this->assertSame(700000.0, $this->booking->fresh()->remainingToPay());
+
+        $this->actingAs($this->receptionist)->get(route('host.payments.record', $this->booking))->assertSee('VNPay');
+        $this->pay('confirm', ['amount' => '700000'])->assertSessionHas('success');
+
+        $this->assertSame(2, PaymentTransaction::count());
+        $this->assertSame(0.0, $this->booking->fresh()->remainingToPay());
     }
 }

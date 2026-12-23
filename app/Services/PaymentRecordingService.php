@@ -48,7 +48,7 @@ class PaymentRecordingService
                 'recorded_at' => now(),
             ]);
 
-            $this->applyToBooking($booking, $data['method']);
+            $this->applyToBooking($booking);
 
             return $transaction;
         });
@@ -56,36 +56,29 @@ class PaymentRecordingService
 
     private function currentObligation(Booking $booking): ?Payment
     {
-        return match ($booking->status) {
-            BookingStatus::AwaitingDeposit->value => $booking->depositPayment()->first(),
-            BookingStatus::CheckedOut->value => $booking->finalPayment()->first(),
-            default => null,
-        };
+        return $booking->depositPayment()->first();
     }
 
-    private function applyToBooking(Booking $booking, string $method): void
+    private function applyToBooking(Booking $booking): void
     {
-        $paid = $booking->paidAmount();
-        $paymentMethod = $method === PaymentTransaction::METHOD_CASH ? 'cash' : 'banking';
-
-        if ($booking->hasStatus(BookingStatus::AwaitingDeposit) && $paid >= (float) $booking->deposit_amount) {
-            $booking->depositPayment()->first()?->update([
-                'status' => PaymentStatus::Paid->value,
-                'paid_at' => now(),
-                'payment_method' => $paymentMethod,
-            ]);
-
-            $booking->update(['status' => BookingStatus::Confirmed->value]);
+        if ($booking->paidAmount() < (float) $booking->deposit_amount) {
+            return;
         }
 
-        if ($booking->hasStatus(BookingStatus::CheckedOut) && $paid >= $booking->grandTotal()) {
-            $booking->finalPayment()->first()?->update([
+        $deposit = $booking->depositPayment()->first();
+
+        if ($deposit && ! $deposit->isPaid()) {
+            $deposit->update([
                 'status' => PaymentStatus::Paid->value,
                 'paid_at' => now(),
-                'payment_method' => $paymentMethod,
             ]);
+        }
 
-            $booking->update(['status' => BookingStatus::Completed->value]);
+        if ($booking->hasStatus(BookingStatus::AwaitingDeposit)) {
+            $booking->update([
+                'status' => BookingStatus::Confirmed->value,
+                'confirmed_at' => $booking->confirmed_at ?? now(),
+            ]);
         }
     }
 }

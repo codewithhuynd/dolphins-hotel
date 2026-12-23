@@ -12,12 +12,9 @@
     $statusColor = match ($booking->status) {
         'confirmed', 'completed' => 'text-ok bg-ok-soft border-ok-line',
         'cancelled' => 'text-red-700 bg-red-50 border-red-200',
-        'checked_in', 'checked_out' => 'text-navy bg-navy-soft border-blue-500/20',
+        'checked_in' => 'text-navy bg-navy-soft border-blue-500/20',
         default => 'text-wait bg-wait-soft border-amber-500/20',
     };
-    $depositPercent = (float) $booking->total_price > 0
-        ? rtrim(rtrim(number_format($booking->deposit_amount / $booking->total_price * 100, 2), '0'), '.')
-        : '0';
 @endphp
 
 <div class="max-w-5xl mx-auto px-4 md:px-8 py-8">
@@ -64,14 +61,12 @@
             <h2 class="text-sm uppercase tracking-wider text-navy font-bold mb-5">Phòng &amp; thời gian lưu trú</h2>
             <dl class="grid grid-cols-2 gap-5 text-sm">
                 <div class="col-span-2">
-                    <dt class="text-xs uppercase tracking-wider text-muted mb-1">Phòng</dt>
+                    <dt class="text-xs uppercase tracking-wider text-muted mb-1">Loại phòng · Phòng</dt>
                     <dd class="text-navy font-semibold text-base">
-                        @if($booking->room)
-                            <a href="{{ route('rooms.show', $booking->room) }}" class="hover:text-navy">{{ $booking->room->room_name }}</a>
-                            <span class="text-muted font-normal">({{ $booking->room->room_code }})</span>
-                        @else
-                            Phòng không còn tồn tại
+                        @if($booking->roomType)
+                            <a href="{{ route('room-types.show', $booking->roomType) }}" class="hover:text-navy">{{ $booking->roomType->name }}</a>
                         @endif
+                        <span class="text-muted font-normal">· {{ $booking->room ? 'Phòng '.$booking->room->room_code.' (tầng '.$booking->room->floor.')' : 'Khách sạn sẽ xếp phòng trước ngày nhận phòng' }}</span>
                     </dd>
                 </div>
                 <div>
@@ -124,73 +119,31 @@
             </dl>
         </section>
 
-        <section class="luxury-card rounded-3xl p-6">
-            <h2 class="text-sm uppercase tracking-wider text-navy font-bold mb-5">Chi phí</h2>
-            <div class="space-y-3 text-sm">
-                <div class="flex justify-between">
-                    <span class="text-muted">{{ number_format($booking->room_price) }} VND x {{ $booking->nights() }} đêm</span>
-                    <strong class="text-navy">{{ number_format($booking->total_price) }} VND</strong>
-                </div>
-                <div class="flex justify-between">
-                    <span class="text-muted">Tiền đặt cọc ({{ $depositPercent }}%)</span>
-                    <strong class="text-ok">{{ number_format($booking->deposit_amount) }} VND</strong>
-                </div>
-                <div class="flex justify-between">
-                    <span class="text-muted">Còn lại (thanh toán khi trả phòng)</span>
-                    <strong class="text-navy">{{ number_format($booking->remainingAmount()) }} VND</strong>
-                </div>
-                @if((float) $booking->extra_charges_total > 0)
-                    <div class="flex justify-between">
-                        <span class="text-muted">Dịch vụ phát sinh</span>
-                        <strong class="text-navy">{{ number_format((float) $booking->extra_charges_total) }} VND</strong>
-                    </div>
-                @endif
-                <div class="flex justify-between items-end border-t border-line pt-4">
-                    <span class="font-semibold text-charcoal">Tổng cộng</span>
-                    <span class="text-2xl font-black text-ok">{{ number_format($booking->grandTotal()) }} VND</span>
-                </div>
-                @if(in_array($booking->status, ['checked_in', 'checked_out', 'completed'], true))
-                    <a href="{{ route('guest.bookings.invoice', $booking) }}" target="_blank" class="inline-block text-ok hover:underline">
-                        {{ $booking->status === 'checked_in' ? 'Xem hóa đơn tạm tính' : 'Xem / in hóa đơn' }}
-                    </a>
-                @endif
-                <div class="flex justify-between">
-                    <span class="text-muted">Bạn đã thanh toán</span>
-                    <strong class="text-ok">{{ number_format($booking->paidAmount()) }} VND</strong>
-                </div>
-                <div class="flex justify-between">
-                    <span class="text-muted">Còn phải thanh toán</span>
-                    <strong class="text-navy">{{ number_format($booking->remainingToPay()) }} VND</strong>
-                </div>
-            </div>
-        </section>
-
-        <section class="luxury-card rounded-3xl p-6">
+        <section class="luxury-card rounded-3xl p-6 lg:col-span-2">
             <h2 class="text-sm uppercase tracking-wider text-navy font-bold mb-5">Thanh toán</h2>
-            @forelse($booking->payments as $payment)
-                <article class="mb-3 rounded-2xl border border-line bg-white p-4 text-sm">
-                    <div class="flex justify-between gap-3 mb-2">
-                        <p class="font-semibold text-navy">{{ $payment->displayTypeLabel() }}</p>
-                        <span class="text-xs font-bold text-charcoal">{{ $payment->displayStatusLabel() }}</span>
-                    </div>
-                    <p class="text-muted">Số tiền: <span class="text-navy">{{ number_format($payment->deposit_amount) }} VND</span></p>
-                    <p class="text-muted">Phương thức: <span class="text-navy">{{ $payment->displayMethodLabel() }}</span></p>
-                    @if($payment->deposit_deadline && ! $payment->isPaid())
-                        <p class="text-muted">Hạn chót: <span class="text-navy">{{ $payment->deposit_deadline->format('H:i d/m/Y') }}</span></p>
-                    @endif
-                    @if($payment->proof_image)
-                        <a href="{{ route('files.payment-proof', $payment) }}" target="_blank" class="mt-2 inline-block text-ok hover:underline">Xem minh chứng</a>
-                    @endif
-                    @if($payment->type === 'deposit')
-                        <a href="{{ route('guest.payments.show', $payment) }}"
-                           class="mt-3 inline-block rounded-xl bg-navy px-4 py-2 text-xs font-semibold text-white hover:bg-navy-dark">
-                            Xem / cập nhật thanh toán
-                        </a>
-                    @endif
-                </article>
-            @empty
-                <p class="text-sm text-muted">Chưa có giao dịch thanh toán. Khoản cọc sẽ xuất hiện sau khi khách sạn xác nhận đơn.</p>
-            @endforelse
+            <p class="text-sm text-muted mb-3">{{ number_format($booking->room_price) }} VND x {{ $booking->nights() }} đêm</p>
+
+            <x-payment-summary :booking="$booking" :show-retry="true" />
+
+            @if(in_array($booking->status, ['checked_in', 'completed'], true))
+                <a href="{{ route('guest.bookings.invoice', $booking) }}" target="_blank" class="mt-4 inline-block text-ok hover:underline">
+                    {{ $booking->status === 'checked_in' ? 'Xem phiếu thanh toán tạm tính' : 'Xem / in phiếu thanh toán' }}
+                </a>
+            @endif
+
+            @if($booking->transactions->isNotEmpty())
+                <h3 class="mt-6 mb-2 text-xs uppercase tracking-wider text-muted font-bold">Lịch sử giao dịch</h3>
+                <ul class="space-y-2 text-sm">
+                    @foreach($booking->transactions->sortBy('recorded_at') as $transaction)
+                        <li class="flex justify-between gap-3 rounded-xl border border-line bg-white px-4 py-2">
+                            <span class="text-charcoal">{{ $transaction->recorded_at->format('H:i d/m/Y') }} · {{ $transaction->methodLabel() }}
+                                @if($transaction->reference_code)<span class="text-muted">· Mã GD {{ $transaction->reference_code }}</span>@endif
+                            </span>
+                            <strong class="text-ok">{{ number_format((float) $transaction->amount) }} VND</strong>
+                        </li>
+                    @endforeach
+                </ul>
+            @endif
         </section>
     </div>
 
@@ -244,7 +197,7 @@
                 {{ $review ? 'Đánh giá của bạn' : 'Đánh giá kỳ nghỉ' }}
             </h2>
             <p class="mb-5 text-sm text-muted">
-                Chia sẻ trải nghiệm của bạn tại phòng {{ $booking->room->room_name }}.
+                Chia sẻ trải nghiệm của bạn về loại phòng {{ $booking->roomTypeLabel() }}.
                 @if($review?->is_hidden)
                     <span class="font-semibold text-wait">Đánh giá này đang bị khách sạn ẩn khỏi trang phòng.</span>
                 @endif

@@ -4,10 +4,8 @@ namespace Database\Seeders;
 
 use App\Enums\BookingStatus;
 use App\Enums\PaymentStatus;
-use App\Enums\PaymentType;
 use App\Enums\RoomStatus;
 use App\Enums\UserRole;
-use App\Http\Controllers\ProofFileController;
 use App\Models\AboutSection;
 use App\Models\Booking;
 use App\Models\BookingCancellation;
@@ -17,14 +15,16 @@ use App\Models\PaymentMethod;
 use App\Models\PaymentTransaction;
 use App\Models\Review;
 use App\Models\Room;
+use App\Models\RoomAssignment;
 use App\Models\RoomStatusLog;
+use App\Models\RoomType;
 use App\Models\Service;
 use App\Models\User;
+use App\Services\RoomTransferService;
 use App\Support\BookingQuote;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
 class DemoDataSeeder extends Seeder
@@ -111,9 +111,6 @@ class DemoDataSeeder extends Seeder
             ->filter(fn (Room $room) => $bookings->contains('id', $room->statusLogs()->first()?->booking_id))
             ->each(fn (Room $room) => $room->changeStatus(RoomStatus::Available, ['note' => 'Làm mới dữ liệu demo.']));
 
-        Payment::whereIn('booking_id', $bookings->pluck('id'))->whereNotNull('proof_image')->pluck('proof_image')
-            ->each(fn (string $path) => ProofFileController::delete($path));
-
         $bookings->each->forceDelete();
     }
 
@@ -159,7 +156,8 @@ class DemoDataSeeder extends Seeder
 
             $booking = $this->createBooking($room, $guest, $checkIn, $checkOut, BookingStatus::Completed, [
                 'booked_at' => $checkIn->copy()->subDays(6)->setTime(9, 15),
-                'confirmed_at' => $checkIn->copy()->subDays(6)->setTime(10, 0),
+                'confirmed_at' => $checkIn->copy()->subDays(6)->setTime(9, 21),
+                'assigned_at' => $checkIn->copy()->subDays(1)->setTime(10, 0),
                 'checked_in_at' => $checkIn->copy()->setTime(14, 10),
                 'checked_out_at' => $checkOut->copy()->setTime(11, 20),
             ]);
@@ -168,12 +166,12 @@ class DemoDataSeeder extends Seeder
                 continue;
             }
 
-            $this->paidPayment($booking, PaymentType::Deposit, (float) $booking->deposit_amount, 'banking', $checkIn->copy()->subDays(5)->setTime(15, 0));
-            $this->paidPayment($booking, PaymentType::Final, $booking->remainingToPay(), 'cash', $checkOut->copy()->setTime(11, 10));
+            $this->vnpayDeposit($booking, $booking->booked_at->copy()->addMinutes(6));
+            $this->transaction($booking, $booking->remainingToPay(), PaymentTransaction::METHOD_CASH, $checkOut->copy()->setTime(11, 10));
 
             if ($review = $reviews[$index] ?? null) {
                 $created = Review::create([
-                    'booking_id' => $booking->id, 'user_id' => $guest->id, 'room_id' => $room->id,
+                    'booking_id' => $booking->id, 'user_id' => $guest->id, 'room_id' => $room->id, 'room_type_id' => $room->room_type_id,
                     'rating' => $review[0], 'comment' => $review[1],
                 ]);
                 $created->forceFill(['created_at' => $checkOut->copy()->addDay()->setTime(20, 0)])->saveQuietly();
@@ -185,80 +183,117 @@ class DemoDataSeeder extends Seeder
     {
         $mainGuest = User::where('role', UserRole::Guest->value)->whereNotNull('email_verified_at')
             ->whereNull('locked_at')->where('email', 'not like', '%@example.com')->oldest('id')->first() ?? $guests[0];
+        $holdMinutes = (int) config('hotel.online_payment_hold_minutes', 15);
 
-        $this->createBooking($this->freeRoom(4, 5, 7), $mainGuest, today()->addDays(5), today()->addDays(7), BookingStatus::Pending, ['note' => 'Cho mình phòng tầng cao nếu được.']);
-        $this->createBooking($this->freeRoom(6, 9, 12), $guests[1], today()->addDays(9), today()->addDays(12), BookingStatus::Pending);
-
-        if ($booking = $this->createBooking($this->freeRoom(3, 6, 8), $mainGuest, today()->addDays(6), today()->addDays(8), BookingStatus::AwaitingDeposit)) {
-            $this->deposit($booking, PaymentStatus::Unpaid);
+        if ($booking = $this->createBooking($this->freeType(2, 6, 8), $mainGuest, today()->addDays(6), today()->addDays(8), BookingStatus::AwaitingDeposit, ['booked_at' => now()->subMinutes(3), 'note' => 'Cho mình phòng tầng cao nếu được.'])) {
+            $this->unpaidDeposit($booking, now()->addMinutes($holdMinutes - 3), $booking->booking_code.'-1');
         }
 
-        if ($booking = $this->createBooking($this->freeRoom(2, 7, 9), $guests[2], today()->addDays(7), today()->addDays(9), BookingStatus::AwaitingDeposit)) {
-            $this->deposit($booking, PaymentStatus::Pending, $this->proofImage());
+        if ($booking = $this->createBooking($this->freeRoom(3, 12, 14), null, today()->addDays(12), today()->addDays(14), BookingStatus::AwaitingDeposit, [...$this->walkIn('Ngô Thanh Tâm', '0900000014'), 'booked_at' => now()->subHour()])) {
+            $this->unpaidDeposit($booking, now()->addHours(23));
+        }
+
+        if ($booking = $this->createBooking($this->freeType(2, 0, 2), $guests[1], today(), today()->addDays(2), BookingStatus::Confirmed, ['booked_at' => now()->subDays(3)])) {
+            $this->vnpayDeposit($booking, $booking->booked_at->copy()->addMinutes(5));
+        }
+
+        if ($booking = $this->createBooking($this->freeType(4, 3, 5), $mainGuest, today()->addDays(3), today()->addDays(5), BookingStatus::Confirmed, ['booked_at' => now()->subDays(2), 'guest_count' => 4])) {
+            $this->vnpayDeposit($booking, $booking->booked_at->copy()->addMinutes(4));
+        }
+
+        if ($booking = $this->createBooking($this->freeType(2, 9, 12), $guests[2], today()->addDays(9), today()->addDays(12), BookingStatus::Confirmed, ['booked_at' => now()->subDay()])) {
+            $this->vnpayDeposit($booking, $booking->booked_at->copy()->addMinutes(7));
         }
 
         if ($booking = $this->createBooking($this->freeRoom(2, 0, 2, true), null, today(), today()->addDays(2), BookingStatus::Confirmed, $this->walkIn('Đỗ Hoàng Nam', '0900000011'))) {
-            $this->paidPayment($booking, PaymentType::Deposit, (float) $booking->deposit_amount, 'cash', now()->subDay());
+            $this->counterDeposit($booking, now()->subDay());
         }
 
-        if ($booking = $this->createBooking($this->freeRoom(4, 1, 3), null, today()->addDay(), today()->addDays(3), BookingStatus::Confirmed, [...$this->walkIn('Vũ Thị Lan', '0900000012'), 'assigned_at' => null])) {
-            $this->paidPayment($booking, PaymentType::Deposit, (float) $booking->deposit_amount, 'cash', now()->subDay());
+        if ($booking = $this->createBooking($this->freeRoom(2, 1, 3), $guests[0], today()->addDay(), today()->addDays(3), BookingStatus::Confirmed, ['booked_at' => now()->subDays(4)])) {
+            $this->vnpayDeposit($booking, $booking->booked_at->copy()->addMinutes(3));
         }
 
-        if ($booking = $this->createBooking($this->freeRoom(4, -1, 2, true), $guests[0], today()->subDay(), today()->addDays(2), BookingStatus::CheckedIn)) {
-            $this->paidPayment($booking, PaymentType::Deposit, (float) $booking->deposit_amount, 'banking', now()->subDays(3));
-            $this->checkedIn($booking, 'Trần Minh Anh', '000000000001');
+        if ($booking = $this->createBooking($this->freeRoom(4, -1, 2, true), $guests[0], today()->subDay(), today()->addDays(2), BookingStatus::CheckedIn, ['guest_count' => 2])) {
+            $this->vnpayDeposit($booking, $booking->booked_at->copy()->addMinutes(8));
+            $this->checkedIn($booking, [['Trần Minh Anh', '000000000001'], ['Nguyễn Văn Khoa', '000000000003']]);
             $booking->charges()->create(['description' => 'Minibar', 'quantity' => 2, 'unit_price' => 35000, 'amount' => 70000, 'created_by_user_id' => $this->staff?->id]);
             $booking->refreshChargesTotal();
+
+            $transfers = app(RoomTransferService::class);
+            $target = $this->staff ? $transfers->candidates($booking->fresh())->first(fn (array $candidate) => $candidate['problem'] === null && $candidate['same_type']) : null;
+
+            if ($target) {
+                $transfers->transfer($booking->fresh(), $target['room'], RoomAssignment::CAUSE_HOTEL_FAULT, 'Vòi sen phòng cũ bị rò nước.', RoomStatus::Cleaning->value, $this->staff);
+            }
         }
 
-        if ($booking = $this->createBooking($this->freeRoom(3, -2, 0, true), null, today()->subDays(2), today(), BookingStatus::CheckedIn, $this->walkIn('Bùi Đức Thắng', '0900000013'))) {
-            $this->paidPayment($booking, PaymentType::Deposit, (float) $booking->deposit_amount, 'cash', now()->subDays(2));
-            $this->transaction($booking, $booking->remainingToPay(), 'cash', now()->subDays(2));
-            $this->checkedIn($booking, 'Bùi Đức Thắng', '000000000002');
+        if ($booking = $this->createBooking($this->freeRoom(3, -2, 0, true), null, today()->subDays(2), today(), BookingStatus::CheckedIn, [...$this->walkIn('Bùi Đức Thắng', '0900000013'), 'guest_count' => 1])) {
+            $this->counterDeposit($booking, now()->subDays(2));
+            $this->transaction($booking, $booking->remainingToPay(), PaymentTransaction::METHOD_CASH, now()->subDays(2));
+            $this->checkedIn($booking, [['Bùi Đức Thắng', '000000000002']]);
         }
 
-        if ($booking = $this->createBooking($this->freeRoom(4, 10, 12), $guests[1], today()->addDays(10), today()->addDays(12), BookingStatus::Cancelled)) {
-            $this->paidPayment($booking, PaymentType::Deposit, (float) $booking->deposit_amount, 'banking', now()->subDay());
+        if ($booking = $this->createBooking($this->freeType(4, 10, 12), $guests[1], today()->addDays(10), today()->addDays(12), BookingStatus::Cancelled)) {
+            $this->vnpayDeposit($booking, $booking->booked_at->copy()->addMinutes(5));
             $this->cancelled($booking, BookingCancellation::BY_HOST, 'Phòng cần sửa chữa đột xuất.', (float) $booking->deposit_amount, 0);
         }
 
-        if ($booking = $this->createBooking($this->freeRoom(2, 1, 2), $guests[2], today()->addDay(), today()->addDays(2), BookingStatus::Cancelled)) {
-            $this->paidPayment($booking, PaymentType::Deposit, (float) $booking->deposit_amount, 'banking', now()->subDays(3));
+        if ($booking = $this->createBooking($this->freeType(2, 1, 2), $guests[2], today()->addDay(), today()->addDays(2), BookingStatus::Cancelled)) {
+            $this->vnpayDeposit($booking, $booking->booked_at->copy()->addMinutes(5));
             $this->cancelled($booking, BookingCancellation::BY_GUEST, 'Đổi lịch công tác. [Huỷ muộn: không hoàn cọc theo chính sách]', 0, (float) $booking->deposit_amount);
+        }
+
+        if ($booking = $this->createBooking($this->freeType(2, 15, 17), $mainGuest, today()->addDays(15), today()->addDays(17), BookingStatus::Cancelled, ['booked_at' => now()->subHours(2)])) {
+            $this->unpaidDeposit($booking, $booking->booked_at->copy()->addMinutes($holdMinutes), $booking->booking_code.'-1', PaymentStatus::Expired);
+            $this->cancelled($booking, BookingCancellation::BY_SYSTEM, 'Hệ thống tự hủy: quá hạn thanh toán cọc.', 0, 0);
         }
     }
 
     private function freeRoom(int $capacity, int $from, int $to, bool $readyNow = false): ?Room
     {
         return Room::bookable()
-            ->where('capacity', '>=', $capacity)
+            ->whereHas('roomType', fn ($query) => $query->where('capacity', '>=', $capacity))
             ->when($readyNow, fn ($query) => $query->where('status', RoomStatus::Available->value))
             ->whereDoesntHave('bookings', fn ($query) => $query->overlapping(today()->addDays($from)->toDateString(), today()->addDays($to)->toDateString()))
-            ->orderBy('capacity')->orderBy('id')
+            ->orderBy(RoomType::select('capacity')->whereColumn('room_types.id', 'rooms.room_type_id'))->orderBy('id')
             ->first();
     }
 
-    private function createBooking(?Room $room, ?User $guest, Carbon $checkIn, Carbon $checkOut, BookingStatus $status, array $attributes = []): ?Booking
+    private function freeType(int $capacity, int $from, int $to): ?RoomType
     {
-        if (! $room || $room->bookings()->overlapping($checkIn->toDateString(), $checkOut->toDateString())->exists()) {
+        return RoomType::active()->where('capacity', '>=', $capacity)->orderBy('capacity')->orderBy('id')->get()
+            ->first(fn (RoomType $type) => $type->availableCount(today()->addDays($from)->toDateString(), today()->addDays($to)->toDateString()) > 0);
+    }
+
+    private function createBooking(Room|RoomType|null $target, ?User $guest, Carbon $checkIn, Carbon $checkOut, BookingStatus $status, array $attributes = []): ?Booking
+    {
+        $room = $target instanceof Room ? $target : null;
+        $type = $room?->roomType ?? $target;
+
+        $unavailable = ! $type
+            || ($room && $room->bookings()->overlapping($checkIn->toDateString(), $checkOut->toDateString())->exists())
+            || (! $room && $type->availableCount($checkIn->toDateString(), $checkOut->toDateString()) <= 0);
+
+        if ($unavailable) {
             $this->command?->warn('Bỏ qua một đơn mẫu ('.$status->label().'): không có phòng trống phù hợp.');
 
             return null;
         }
 
-        $quote = BookingQuote::make($room, $checkIn->toDateString(), $checkOut->toDateString());
-        $bookedAt = $attributes['booked_at'] ?? ($status === BookingStatus::Pending ? now() : $checkIn->copy()->min(today())->subDays(4)->setTime(9, 0));
-        $confirmed = $status !== BookingStatus::Pending;
-        $confirmedAt = $attributes['confirmed_at'] ?? ($confirmed ? $bookedAt->copy()->addHour() : null);
+        $quote = BookingQuote::make($type, $checkIn->toDateString(), $checkOut->toDateString());
+        $bookedAt = $attributes['booked_at'] ?? $checkIn->copy()->min(today())->subDays(4)->setTime(9, 0);
+        $confirmed = $status !== BookingStatus::AwaitingDeposit;
+        $walkIn = ($attributes['source'] ?? null) === Booking::SOURCE_WALK_IN;
+        $assignedAt = $room ? ($attributes['assigned_at'] ?? $bookedAt->copy()->addMinutes(30)) : null;
 
         $booking = Booking::create(array_merge([
             'booking_code' => self::CODE_PREFIX.sprintf('%02d', ++$this->sequence),
             'user_id' => $guest?->id,
-            'room_id' => $room->id,
+            'room_type_id' => $type->id,
+            'room_id' => $room?->id,
             'check_in_date' => $checkIn->toDateString(),
             'check_out_date' => $checkOut->toDateString(),
-            'guest_count' => min(2, $room->capacity),
+            'guest_count' => min(2, $type->capacity),
             'contact_name' => $guest?->full_name,
             'contact_phone' => $guest?->phone ?? '0900000000',
             'contact_email' => $guest?->email,
@@ -267,21 +302,22 @@ class DemoDataSeeder extends Seeder
             'deposit_amount' => $quote->depositAmount,
             'status' => $status->value,
             'booked_at' => $bookedAt,
-            'confirmed_at' => $confirmedAt,
-            'confirmed_by_user_id' => $confirmed ? $this->staff?->id : null,
-            'assigned_at' => $confirmedAt,
-            'assigned_by_user_id' => $confirmed ? $this->staff?->id : null,
-        ], $attributes));
+            'confirmed_at' => $confirmed ? $bookedAt->copy()->addMinutes(5) : ($walkIn ? $bookedAt : null),
+            'confirmed_by_user_id' => $walkIn ? $this->staff?->id : null,
+        ], $attributes, [
+            'assigned_at' => $assignedAt,
+            'assigned_by_user_id' => $room ? $this->staff?->id : null,
+        ]));
 
         $booking->forceFill(['created_at' => $booking->booked_at])->saveQuietly();
 
-        if ($booking->assigned_at) {
+        if ($room) {
             $booking->roomAssignments()->create([
-                'room_id' => $room->id, 'note' => 'Dữ liệu demo.',
-                'assigned_by_user_id' => $this->staff?->id, 'assigned_at' => $booking->assigned_at,
+                'room_id' => $room->id,
+                'note' => $walkIn ? 'Xếp phòng khi tiếp nhận đặt phòng tại quầy.' : 'Dữ liệu demo.',
+                'assigned_by_user_id' => $this->staff?->id,
+                'assigned_at' => $assignedAt,
             ]);
-        } elseif ($confirmed) {
-            $booking->update(['assigned_by_user_id' => null]);
         }
 
         return $booking;
@@ -298,35 +334,62 @@ class DemoDataSeeder extends Seeder
         ];
     }
 
-    private function deposit(Booking $booking, PaymentStatus $status, ?string $proof = null): void
+    private function unpaidDeposit(Booking $booking, Carbon $deadline, ?string $txnRef = null, PaymentStatus $status = PaymentStatus::Unpaid): void
     {
         Payment::create([
             'booking_id' => $booking->id,
-            'type' => PaymentType::Deposit->value,
-            'transaction_code' => 'DEP-'.strtoupper(Str::random(10)),
-            'deposit_amount' => $booking->deposit_amount,
-            'payment_method' => 'banking',
+            'transaction_code' => Payment::generateCode(),
+            'gateway_txn_ref' => $txnRef,
+            'amount' => $booking->deposit_amount,
             'status' => $status->value,
-            'proof_image' => $proof,
-            'deposit_deadline' => now()->addHours((int) config('hotel.deposit_deadline_hours', 24)),
+            'deposit_deadline' => $deadline,
         ]);
     }
 
-    private function paidPayment(Booking $booking, PaymentType $type, float $amount, string $method, Carbon $paidAt): void
+    private function vnpayDeposit(Booking $booking, Carbon $paidAt): void
+    {
+        $txnRef = $booking->booking_code.'-1';
+        $transactionNo = (string) (14000000 + $booking->id);
+
+        $payment = Payment::withoutEvents(fn () => Payment::create([
+            'booking_id' => $booking->id,
+            'transaction_code' => Payment::generateCode(),
+            'gateway_txn_ref' => $txnRef,
+            'amount' => $booking->deposit_amount,
+            'status' => PaymentStatus::Paid->value,
+            'paid_at' => $paidAt,
+            'deposit_deadline' => $booking->booked_at->copy()->addMinutes((int) config('hotel.online_payment_hold_minutes', 15)),
+        ]));
+
+        $payment->forceFill(['created_at' => $booking->booked_at])->saveQuietly();
+
+        $booking->transactions()->create([
+            'transaction_code' => PaymentTransaction::generateCode(),
+            'payment_id' => $payment->id,
+            'amount' => $booking->deposit_amount,
+            'method' => PaymentTransaction::METHOD_VNPAY,
+            'reference_code' => $transactionNo,
+            'status' => PaymentTransaction::STATUS_SUCCESS,
+            'note' => 'Thanh toán cọc qua VNPay (dữ liệu demo).',
+            'gateway_response' => [
+                'vnp_TxnRef' => $txnRef, 'vnp_TransactionNo' => $transactionNo, 'vnp_ResponseCode' => '00',
+                'vnp_TransactionStatus' => '00', 'vnp_BankCode' => 'NCB', 'vnp_Amount' => (string) ((int) round((float) $booking->deposit_amount * 100)),
+            ],
+            'recorded_at' => $paidAt,
+        ]);
+    }
+
+    private function counterDeposit(Booking $booking, Carbon $paidAt): void
     {
         $payment = Payment::withoutEvents(fn () => Payment::create([
             'booking_id' => $booking->id,
-            'type' => $type->value,
-            'transaction_code' => ($type === PaymentType::Deposit ? 'DEP-' : 'FIN-').strtoupper(Str::random(10)),
-            'deposit_amount' => $amount,
-            'payment_method' => $method,
+            'transaction_code' => Payment::generateCode(),
+            'amount' => $booking->deposit_amount,
             'status' => PaymentStatus::Paid->value,
             'paid_at' => $paidAt,
         ]));
 
-        $payment->forceFill(['created_at' => $paidAt])->saveQuietly();
-
-        $this->transaction($booking, $amount, $method, $paidAt, $payment);
+        $this->transaction($booking, (float) $booking->deposit_amount, PaymentTransaction::METHOD_CASH, $paidAt, $payment);
     }
 
     private function transaction(Booking $booking, float $amount, string $method, Carbon $paidAt, ?Payment $payment = null): void
@@ -343,24 +406,26 @@ class DemoDataSeeder extends Seeder
         ]);
     }
 
-    private function checkedIn(Booking $booking, string $name, string $documentNumber): void
+    private function checkedIn(Booking $booking, array $guests): void
     {
         $booking->update([
             'checked_in_at' => $booking->check_in_date->copy()->setTime(14, 5),
             'checked_in_by_user_id' => $this->staff?->id,
         ]);
 
-        $booking->stayGuests()->create([
-            'full_name' => $name,
-            'date_of_birth' => '1995-01-01',
-            'document_type' => 'cccd',
-            'document_number' => $documentNumber,
-            'document_last4' => substr($documentNumber, -4),
-            'nationality' => 'Việt Nam',
-            'phone' => $booking->contact_phone,
-            'is_primary' => true,
-            'recorded_by_user_id' => $this->staff?->id,
-        ]);
+        foreach ($guests as $index => [$name, $documentNumber]) {
+            $booking->stayGuests()->create([
+                'full_name' => $name,
+                'date_of_birth' => '1995-01-01',
+                'document_type' => 'cccd',
+                'document_number' => $documentNumber,
+                'document_last4' => substr($documentNumber, -4),
+                'nationality' => 'Việt Nam',
+                'phone' => $index === 0 ? $booking->contact_phone : null,
+                'is_primary' => $index === 0,
+                'recorded_by_user_id' => $this->staff?->id,
+            ]);
+        }
 
         $booking->room->changeStatus(RoomStatus::Occupied, ['source' => RoomStatusLog::SOURCE_CHECK_IN, 'booking_id' => $booking->id]);
     }
@@ -381,27 +446,5 @@ class DemoDataSeeder extends Seeder
             'refund_completed' => $refund <= 0,
             'cancelled_at' => now(),
         ]);
-    }
-
-    private function proofImage(): ?string
-    {
-        if (! function_exists('imagecreatetruecolor')) {
-            return null;
-        }
-
-        $image = imagecreatetruecolor(480, 300);
-        imagefill($image, 0, 0, imagecolorallocate($image, 249, 247, 242));
-        $navy = imagecolorallocate($image, 28, 53, 87);
-
-        foreach (['ANH MINH CHUNG MAU - CHI DE DEMO', 'Dolphins Hotel', 'Khong phai giao dich that'] as $line => $text) {
-            imagestring($image, 5, 60, 90 + $line * 40, $text, $navy);
-        }
-
-        ob_start();
-        imagepng($image);
-        $path = 'payment_proofs/demo-proof-'.Str::random(8).'.png';
-        Storage::disk(ProofFileController::DISK)->put($path, (string) ob_get_clean());
-
-        return $path;
     }
 }

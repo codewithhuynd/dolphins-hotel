@@ -34,7 +34,7 @@ class ExtraChargesAndInvoiceTest extends TestCase
             'check_in_date' => today()->subDay()->toDateString(),
             'check_out_date' => today()->toDateString(),
         ]);
-        Payment::factory()->create(['booking_id' => $this->booking->id, 'type' => 'deposit', 'deposit_amount' => 1000000, 'status' => 'paid', 'paid_at' => now()]);
+        Payment::factory()->create(['booking_id' => $this->booking->id, 'amount' => 1000000, 'status' => 'paid', 'paid_at' => now()]);
     }
 
     private function addCharge(array $overrides = [])
@@ -125,7 +125,9 @@ class ExtraChargesAndInvoiceTest extends TestCase
 
         $this->get(route('host.bookings.invoice', $this->booking))
             ->assertOk()
-            ->assertSee('HÓA ĐƠN LƯU TRÚ')
+            ->assertSee('PHIẾU THANH TOÁN')
+            ->assertSee('Không phải hóa đơn GTGT')
+            ->assertDontSee('HÓA ĐƠN LƯU TRÚ')
             ->assertSee('TẠM TÍNH')
             ->assertSee('Minibar')
             ->assertSee('150.000')
@@ -134,7 +136,7 @@ class ExtraChargesAndInvoiceTest extends TestCase
 
         $this->get(route('host.bookings.show', $this->booking))
             ->assertSee('Dịch vụ phát sinh')
-            ->assertSee('Xem hóa đơn tạm tính');
+            ->assertSee('Xem phiếu thanh toán tạm tính');
     }
 
     public function test_guest_sees_own_invoice_and_charges(): void
@@ -142,7 +144,7 @@ class ExtraChargesAndInvoiceTest extends TestCase
         $this->addCharge();
         $guest = $this->booking->user;
 
-        $this->actingAs($guest)->get(route('guest.bookings.show', $this->booking))->assertSee('Dịch vụ phát sinh')->assertSee('1,150,000 VND');
+        $this->actingAs($guest)->get(route('guest.bookings.show', $this->booking))->assertSee('Dịch vụ phát sinh')->assertSee('1.150.000 VND');
         $this->get(route('guest.bookings.invoice', $this->booking))->assertOk()->assertSee('Minibar');
     }
 

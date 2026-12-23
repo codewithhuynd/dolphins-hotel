@@ -46,14 +46,14 @@ class BookingUseCaseTest extends TestCase
     private function submit(string $action, array $overrides = [])
     {
         return $this->actingAs($this->guest)
-            ->from(route('guest.bookings.create', $this->room))
-            ->post(route('guest.bookings.store', $this->room), $this->data($overrides) + ['action' => $action]);
+            ->from(route('guest.bookings.create', $this->room->roomType))
+            ->post(route('guest.bookings.store', $this->room->roomType), $this->data($overrides) + ['action' => $action]);
     }
 
     public function test_steps_1_2_booking_form_is_prefilled_from_search_and_profile(): void
     {
         $this->actingAs($this->guest)
-            ->get(route('guest.bookings.create', ['room' => $this->room, 'check_in' => '2099-01-10', 'check_out' => '2099-01-12', 'guests' => 2]))
+            ->get(route('guest.bookings.create', ['roomType' => $this->room->roomType, 'check_in' => '2099-01-10', 'check_out' => '2099-01-12', 'guests' => 2]))
             ->assertOk()
             ->assertSee('value="2099-01-10"', false)
             ->assertSee('value="2"', false)
@@ -73,27 +73,29 @@ class BookingUseCaseTest extends TestCase
             ->assertSee('Tiền đặt cọc (30%)')
             ->assertSee('300,000 VND')
             ->assertSee('700,000 VND')
-            ->assertSee('Chờ xác nhận')
+            ->assertSee('VNPay')
+            ->assertSee('Đặt phòng và thanh toán')
             ->assertSee('value="confirm"', false);
 
         $this->assertSame(0, Booking::count());
     }
 
-    public function test_steps_9_to_11_confirm_creates_pending_booking_with_code(): void
+    public function test_steps_9_to_11_confirm_creates_awaiting_deposit_booking_and_goes_to_vnpay(): void
     {
         $response = $this->submit('confirm');
 
         $booking = Booking::sole();
-        $response->assertRedirect(route('guest.bookings.show', $booking))
-            ->assertSessionHas('success', fn ($message) => str_contains($message, $booking->booking_code));
+        $response->assertRedirectContains(config('vnpay.url'))
+            ->assertRedirectContains('vnp_TxnRef='.$booking->booking_code.'-1');
 
         $this->assertMatchesRegularExpression('/^BK-[A-Z0-9]{8}$/', $booking->booking_code);
-        $this->assertSame('pending', $booking->status);
+        $this->assertSame('awaiting_deposit', $booking->status);
+        $this->assertNull($booking->room_id);
         $this->assertSame(1000000.0, (float) $booking->total_price);
         $this->assertSame(300000.0, (float) $booking->deposit_amount);
         $this->assertSame('0901234567', $booking->contact_phone);
         $this->assertSame($this->guest->id, $booking->user_id);
-        $this->assertSame(0, Payment::count());
+        $this->assertSame(300000.0, Payment::sole()->amount);
 
         $this->get(route('guest.bookings.show', $booking))->assertSee($booking->booking_code);
     }
@@ -116,12 +118,12 @@ class BookingUseCaseTest extends TestCase
 
     public function test_a1_qd01_must_log_in_and_verify_email(): void
     {
-        $this->get(route('guest.bookings.create', $this->room))->assertRedirect(route('login'));
-        $this->post(route('guest.bookings.store', $this->room), $this->data() + ['action' => 'confirm'])
+        $this->get(route('guest.bookings.create', $this->room->roomType))->assertRedirect(route('login'));
+        $this->post(route('guest.bookings.store', $this->room->roomType), $this->data() + ['action' => 'confirm'])
             ->assertRedirect(route('login'));
 
         $unverified = User::factory()->unverified()->create();
-        $this->actingAs($unverified)->get(route('guest.bookings.create', $this->room))
+        $this->actingAs($unverified)->get(route('guest.bookings.create', $this->room->roomType))
             ->assertRedirect(route('verification.notice'));
 
         $this->assertSame(0, Booking::count());
@@ -136,7 +138,7 @@ class BookingUseCaseTest extends TestCase
     public function test_a3_qd03_too_many_guests_is_rejected(): void
     {
         $this->submit('confirm', ['guest_count' => 3])
-            ->assertSessionHasErrors(['guest_count' => 'Số lượng khách vượt quá sức chứa của phòng (tối đa 2 khách).']);
+            ->assertSessionHasErrors(['guest_count' => 'Số lượng khách vượt quá sức chứa của loại phòng (tối đa 2 khách).']);
 
         $this->assertSame(0, Booking::count());
     }
@@ -155,13 +157,13 @@ class BookingUseCaseTest extends TestCase
             'status' => 'awaiting_deposit',
         ]);
 
-        $message = 'Phòng đã có khách khác đặt trong khoảng thời gian này. Vui lòng chọn ngày khác hoặc phòng khác.';
+        $message = 'Loại phòng Phòng Biển đã hết phòng trong khoảng thời gian này. Vui lòng chọn ngày khác hoặc loại phòng khác.';
 
         $this->submit('review')->assertSessionHasErrors(['room' => $message]);
         $this->submit('confirm')->assertSessionHasErrors(['room' => $message]);
         $this->assertSame(1, Booking::count());
 
-        $this->get(route('guest.bookings.create', $this->room))
+        $this->get(route('guest.bookings.create', $this->room->roomType))
             ->assertSee($message)
             ->assertSee('Tìm phòng khác còn trống');
     }
@@ -174,7 +176,7 @@ class BookingUseCaseTest extends TestCase
             'room_id' => $this->room->id,
             'check_in_date' => now()->addDays(3)->toDateString(),
             'check_out_date' => now()->addDays(5)->toDateString(),
-            'status' => 'pending',
+            'status' => 'awaiting_deposit',
         ]);
 
         $this->submit('confirm')->assertSessionHasErrors('room');
@@ -185,11 +187,11 @@ class BookingUseCaseTest extends TestCase
     {
         $this->room->update(['status' => 'maintenance']);
 
-        $this->actingAs($this->guest)->get(route('guest.bookings.create', $this->room))
-            ->assertRedirect(route('rooms.show', $this->room));
+        $this->actingAs($this->guest)->get(route('guest.bookings.create', $this->room->roomType))
+            ->assertRedirect(route('room-types.show', $this->room->roomType));
 
         $this->submit('confirm')
-            ->assertSessionHasErrors(['room' => 'Phòng đang bảo trì, tạm thời không nhận đặt phòng. Vui lòng chọn phòng khác.']);
+            ->assertSessionHasErrors(['room' => 'Loại phòng Phòng Biển đã hết phòng trong khoảng thời gian này. Vui lòng chọn ngày khác hoặc loại phòng khác.']);
 
         $this->assertSame(0, Booking::count());
     }
@@ -198,7 +200,7 @@ class BookingUseCaseTest extends TestCase
     {
         $this->submit('edit')
             ->assertRedirect(route('guest.bookings.create', [
-                'room' => $this->room,
+                'roomType' => $this->room->roomType,
                 'check_in' => now()->addDays(3)->toDateString(),
                 'check_out' => now()->addDays(5)->toDateString(),
             ]))
@@ -209,7 +211,7 @@ class BookingUseCaseTest extends TestCase
 
     public function test_a6_submitting_without_confirm_never_creates_booking(): void
     {
-        $this->actingAs($this->guest)->post(route('guest.bookings.store', $this->room), $this->data())->assertOk();
+        $this->actingAs($this->guest)->post(route('guest.bookings.store', $this->room->roomType), $this->data())->assertOk();
         $this->submit('anything-else')->assertOk();
 
         $this->assertSame(0, Booking::count());
@@ -231,6 +233,6 @@ class BookingUseCaseTest extends TestCase
     {
         $receptionist = User::factory()->create(['role' => 'receptionist']);
 
-        $this->actingAs($receptionist)->get(route('guest.bookings.create', $this->room))->assertForbidden();
+        $this->actingAs($receptionist)->get(route('guest.bookings.create', $this->room->roomType))->assertForbidden();
     }
 }

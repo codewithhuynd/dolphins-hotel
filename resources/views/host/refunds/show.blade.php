@@ -44,7 +44,7 @@
         <h2>Đặt phòng &amp; khách hàng</h2>
         <div class="summary-row"><span>Khách hàng</span><strong>{{ $booking->customerName() }} · {{ $booking->contact_phone }}</strong></div>
         <div class="summary-row"><span>Tài khoản</span><strong>{{ $booking->user ? $booking->user->email : 'Không có tài khoản (khách tại quầy)' }}</strong></div>
-        <div class="summary-row"><span>Phòng</span><strong>{{ $booking->room?->room_name ?? '—' }}</strong></div>
+        <div class="summary-row"><span>Phòng</span><strong>{{ $booking->roomTypeLabel() }} · {{ $booking->roomLabel() }}</strong></div>
         <div class="summary-row"><span>Lưu trú</span><strong>{{ $booking->check_in_date->format('d/m/Y') }} - {{ $booking->check_out_date->format('d/m/Y') }}</strong></div>
         <div class="summary-row"><span>Hủy lúc</span><strong>{{ $cancellation->cancelled_at?->format('d/m/Y H:i') ?? '—' }}</strong></div>
         <div class="summary-row"><span>Người hủy</span><strong>{{ $cancellation->cancelledBy?->full_name ?? '—' }} ({{ $cancellation->cancelledByTypeLabel() }})</strong></div>

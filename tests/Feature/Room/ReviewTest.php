@@ -15,7 +15,7 @@ class ReviewTest extends TestCase
 
     public function test_guest_can_review_checked_out_booking(): void
     {
-        $booking = Booking::factory()->create(['status' => 'checked_out']);
+        $booking = Booking::factory()->create(['status' => 'completed']);
 
         $this->actingAs($booking->user)
             ->post(route('guest.bookings.review', $booking), ['rating' => 5, 'comment' => 'Phòng rất đẹp'])
@@ -54,7 +54,7 @@ class ReviewTest extends TestCase
 
     public function test_guest_cannot_review_someone_elses_booking(): void
     {
-        $booking = Booking::factory()->create(['status' => 'checked_out']);
+        $booking = Booking::factory()->create(['status' => 'completed']);
         $stranger = User::factory()->create(['role' => 'guest']);
 
         $this->actingAs($stranger)
@@ -64,7 +64,7 @@ class ReviewTest extends TestCase
 
     public function test_rating_must_be_between_one_and_five(): void
     {
-        $booking = Booking::factory()->create(['status' => 'checked_out']);
+        $booking = Booking::factory()->create(['status' => 'completed']);
 
         $this->actingAs($booking->user)
             ->post(route('guest.bookings.review', $booking), ['rating' => 6])
@@ -77,10 +77,12 @@ class ReviewTest extends TestCase
         $visible = Booking::factory()->create(['room_id' => $room->id, 'status' => 'completed']);
         $hidden = Booking::factory()->create(['room_id' => $room->id, 'status' => 'completed']);
 
-        Review::create(['booking_id' => $visible->id, 'user_id' => $visible->user_id, 'room_id' => $room->id, 'rating' => 4, 'comment' => 'Nhận xét hiển thị']);
-        Review::create(['booking_id' => $hidden->id, 'user_id' => $hidden->user_id, 'room_id' => $room->id, 'rating' => 1, 'comment' => 'Nhận xét bị ẩn', 'is_hidden' => true]);
+        Review::create(['booking_id' => $visible->id, 'user_id' => $visible->user_id, 'room_id' => $room->id, 'room_type_id' => $room->room_type_id, 'rating' => 4, 'comment' => 'Nhận xét hiển thị']);
+        Review::create(['booking_id' => $hidden->id, 'user_id' => $hidden->user_id, 'room_id' => $room->id, 'room_type_id' => $room->room_type_id, 'rating' => 1, 'comment' => 'Nhận xét bị ẩn', 'is_hidden' => true]);
 
-        $this->get(route('rooms.show', $room))
+        $this->get(route('rooms.show', $room))->assertRedirect(route('room-types.show', $room->room_type_id));
+
+        $this->get(route('room-types.show', $room->roomType))
             ->assertOk()
             ->assertSee('Nhận xét hiển thị')
             ->assertDontSee('Nhận xét bị ẩn')
@@ -111,7 +113,7 @@ class ReviewTest extends TestCase
 
     public function test_guest_pages_show_review_form_only_after_checkout(): void
     {
-        $done = Booking::factory()->create(['status' => 'checked_out']);
+        $done = Booking::factory()->create(['status' => 'completed']);
         $upcoming = Booking::factory()->create(['user_id' => $done->user_id, 'status' => 'confirmed']);
 
         $this->actingAs($done->user)

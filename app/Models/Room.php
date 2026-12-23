@@ -5,25 +5,24 @@ namespace App\Models;
 use App\Enums\BookingStatus;
 use App\Enums\RoomStatus;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Auth;
 
 class Room extends Model
 {
     use HasFactory;
     use SoftDeletes;
 
-    public const LARGE_ROOM_CAPACITY = 4;
-
     protected $fillable = [
+        'room_type_id',
         'room_code',
-        'room_name',
-        'description',
-        'price',
-        'capacity',
+        'floor',
+        'note',
         'status',
         'status_changed_at',
         'status_changed_by',
@@ -31,6 +30,7 @@ class Room extends Model
 
     protected $casts = [
         'status_changed_at' => 'datetime',
+        'floor' => 'integer',
     ];
 
     public array $statusChangeContext = [];
@@ -39,8 +39,8 @@ class Room extends Model
     {
         static::updating(function (Room $room) {
             if ($room->isDirty('status')) {
-                $room->status_changed_at = now();
-                $room->status_changed_by = auth()->id();
+                $room->status_changed_at = Carbon::now();
+                $room->status_changed_by = Auth::id();
             }
         });
 
@@ -56,7 +56,7 @@ class Room extends Model
                 'source' => $room->statusChangeContext['source'] ?? RoomStatusLog::SOURCE_MANUAL,
                 'booking_id' => $room->statusChangeContext['booking_id'] ?? null,
                 'note' => $room->statusChangeContext['note'] ?? null,
-                'changed_by_user_id' => auth()->id(),
+                'changed_by_user_id' => Auth::id(),
                 'changed_at' => $room->status_changed_at ?? now(),
             ]);
 
@@ -71,14 +71,29 @@ class Room extends Model
         return $this->update(['status' => $status instanceof RoomStatus ? $status->value : $status]);
     }
 
-    public function images()
+    public function roomType()
     {
-        return $this->hasMany(RoomImage::class);
+        return $this->belongsTo(RoomType::class);
     }
 
-    public function mainImage()
+    protected function roomName(): Attribute
     {
-        return $this->hasOne(RoomImage::class)->where('is_main', true);
+        return Attribute::get(fn () => $this->roomType?->name ?? '—');
+    }
+
+    protected function price(): Attribute
+    {
+        return Attribute::get(fn () => (float) ($this->roomType?->price ?? 0));
+    }
+
+    protected function capacity(): Attribute
+    {
+        return Attribute::get(fn () => (int) ($this->roomType?->capacity ?? 0));
+    }
+
+    public function label(): string
+    {
+        return $this->room_code.' · '.$this->room_name.' · Tầng '.$this->floor;
     }
 
     public function bookings()
@@ -117,50 +132,6 @@ class Room extends Model
             );
     }
 
-    public function scopeFilter(Builder $query, array $filters): Builder
-    {
-        $keyword = is_string($filters['keyword'] ?? null) ? trim($filters['keyword']) : '';
-
-        if ($keyword !== '') {
-            $query->where('room_name', 'like', '%'.$keyword.'%');
-        }
-
-        match ($filters['price'] ?? null) {
-            'low' => $query->where('price', '<', 500000),
-            'medium' => $query->whereBetween('price', [500000, 1000000]),
-            'high' => $query->where('price', '>', 1000000),
-            default => null,
-        };
-
-        $guests = (int) ($filters['guests'] ?? 0);
-
-        if ($guests > 0) {
-            $query->where('capacity', '>=', $guests);
-        }
-
-        $capacity = (int) ($filters['capacity'] ?? 0);
-
-        if ($capacity >= self::LARGE_ROOM_CAPACITY) {
-            $query->where('capacity', '>=', self::LARGE_ROOM_CAPACITY);
-        } elseif ($capacity > 0) {
-            $query->where('capacity', $capacity);
-        }
-
-        if (in_array($filters['status'] ?? null, RoomStatus::values(), true)) {
-            $query->where('status', $filters['status']);
-        }
-
-        $sortPrice = $filters['sort_price'] ?? null;
-
-        if (in_array($sortPrice, ['asc', 'desc'], true)) {
-            return $query->orderBy('price', $sortPrice);
-        }
-
-        return ($filters['sort_time'] ?? null) === 'oldest'
-            ? $query->oldest()
-            : $query->latest();
-    }
-
     public function isBookable(): bool
     {
         return $this->status !== RoomStatus::Maintenance->value;
@@ -187,16 +158,6 @@ class Room extends Model
         return null;
     }
 
-    public function typeLabel(): string
-    {
-        return match (true) {
-            $this->capacity <= 1 => 'Phòng đơn',
-            $this->capacity === 2 => 'Phòng đôi',
-            $this->capacity <= self::LARGE_ROOM_CAPACITY => 'Phòng gia đình',
-            default => 'Phòng tập thể',
-        };
-    }
-
     public function statusLabel(): string
     {
         return RoomStatus::tryFrom((string) $this->status)?->label() ?? 'Không xác định';
@@ -212,10 +173,30 @@ class Room extends Model
         return $this->bookings()->where('status', BookingStatus::CheckedIn->value)->latest('check_in_date')->first();
     }
 
+    public function previousBookingBefore(string $date, ?int $ignoreBookingId = null): ?Booking
+    {
+        return $this->bookings()
+            ->where('status', '!=', BookingStatus::Cancelled->value)
+            ->whereDate('check_out_date', '<=', $date)
+            ->when($ignoreBookingId, fn ($query) => $query->whereKeyNot($ignoreBookingId))
+            ->orderByDesc('check_out_date')
+            ->first();
+    }
+
+    public function nextBookingAfter(string $date, ?int $ignoreBookingId = null): ?Booking
+    {
+        return $this->bookings()
+            ->where('status', '!=', BookingStatus::Cancelled->value)
+            ->whereDate('check_in_date', '>=', $date)
+            ->when($ignoreBookingId, fn ($query) => $query->whereKeyNot($ignoreBookingId))
+            ->orderBy('check_in_date')
+            ->first();
+    }
+
     public function upcomingBookings(): Collection
     {
         return $this->bookings()
-            ->whereIn('status', [BookingStatus::Pending->value, BookingStatus::AwaitingDeposit->value, BookingStatus::Confirmed->value])
+            ->whereIn('status', [BookingStatus::AwaitingDeposit->value, BookingStatus::Confirmed->value])
             ->whereDate('check_out_date', '>', today())
             ->orderBy('check_in_date')
             ->get();

@@ -24,7 +24,7 @@ class InvoiceController extends Controller
 
     private function render(Booking $booking, string $backUrl)
     {
-        if (! $booking->hasStatus(BookingStatus::CheckedIn, BookingStatus::CheckedOut, BookingStatus::Completed)) {
+        if (! $booking->hasStatus(BookingStatus::CheckedIn, BookingStatus::Completed)) {
             return redirect($backUrl)->with('error', 'Hoá đơn chỉ có sau khi khách đã nhận phòng.');
         }
 

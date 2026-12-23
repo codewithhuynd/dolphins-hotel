@@ -36,19 +36,14 @@
         <h2>Đặt phòng &amp; khách hàng</h2>
         <div class="summary-row"><span>Khách hàng</span><strong>{{ $booking->customerName() }} · {{ $booking->contact_phone }}</strong></div>
         <div class="summary-row"><span>Tài khoản</span><strong>{{ $booking->user ? $booking->user->email : 'Không có tài khoản (thanh toán theo mã đặt phòng)' }}</strong></div>
-        <div class="summary-row"><span>Phòng</span><strong>{{ $booking->room?->room_name ?? '—' }}</strong></div>
+        <div class="summary-row"><span>Phòng</span><strong>{{ $booking->roomTypeLabel() }} · {{ $booking->roomLabel() }}</strong></div>
         <div class="summary-row"><span>Lưu trú</span><strong>{{ $booking->check_in_date->format('d/m/Y') }} - {{ $booking->check_out_date->format('d/m/Y') }} ({{ $booking->nights() }} đêm)</strong></div>
         <div class="summary-row"><span>Trạng thái phiếu</span><strong>{{ $booking->displayStatusLabel() }}</strong></div>
     </div>
 
     <div class="card">
         <h2>Tình hình thanh toán</h2>
-        <div class="stats">
-            <div class="stat"><span>Tổng tiền</span><strong>{{ number_format($booking->grandTotal(), 0, ',', '.') }} VND</strong>@if((float) $booking->extra_charges_total > 0)<small style="display:block;color:#5A626E;font-weight:400;">gồm {{ number_format((float) $booking->extra_charges_total, 0, ',', '.') }} dịch vụ phát sinh</small>@endif</div>
-            <div class="stat"><span>Tiền cọc yêu cầu</span><strong>{{ number_format($booking->deposit_amount, 0, ',', '.') }} VND</strong></div>
-            <div class="stat"><span>Đã thanh toán</span><strong style="color:#1F6B3A;">{{ number_format($paid, 0, ',', '.') }} VND</strong></div>
-            <div class="stat"><span>Còn lại</span><strong style="color:{{ $remaining > 0 ? '#8A2722' : '#1C3557' }};">{{ number_format($remaining, 0, ',', '.') }} VND</strong></div>
-        </div>
+        <x-payment-summary :booking="$booking" />
         <div style="margin-top:12px;">Trạng thái thanh toán: @include('host.payments.partials.payment-state-badge', ['label' => $booking->paymentStatusLabel()])</div>
     </div>
 
